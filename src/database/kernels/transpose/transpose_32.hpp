@@ -120,6 +120,14 @@ const DatabaseEntry TransposeSingle = {
         } },
       }
     },
+    { // Jingjia Micro GPUs
+      kDeviceTypeGPU, "Jingjia Micro", {
+        { "default", {
+          { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 16, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+          { kDeviceNameDefault                                        , Params{ 16, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+        } },
+      }
+    },
     { // NVIDIA GPUs
       kDeviceTypeGPU, "NVIDIA", {
         { "SM2.0", {

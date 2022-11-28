@@ -121,6 +121,14 @@ const DatabaseEntry XgemmSingle = {
         } },
       }
     },
+    { // Jingjia Micro GPUs
+      kDeviceTypeGPU, "Jingjia Micro", {
+        { "default", {
+          { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 0, 1, 16, 2, 32, 16, 128, 16, 16, 128, 0, 0, 1, 0, 4, 8 } },
+          { kDeviceNameDefault                                        , Params{ 0, 1, 16, 2, 32, 16, 128, 16, 16, 128, 0, 0, 1, 0, 4, 8 } },
+        } },
+      }
+    },
     { // NVIDIA GPUs
       kDeviceTypeGPU, "NVIDIA", {
         { "SM2.0", {
