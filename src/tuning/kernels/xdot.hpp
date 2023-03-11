@@ -36,7 +36,7 @@ TunerSettings XdotGetTunerSettings(const int V, const Arguments<T> &args) {
 
   // Identification of the kernel
   settings.kernel_family = "xdot_"+std::to_string(V);
-  settings.kernel_name = (V==1) ? "Xdot" : "XdotEpilogue";
+  settings.kernel_name = (V==1) ? "Xdot_JJ" : "XdotEpilogue_JJ";
   settings.sources =
 #include "../src/kernels/level1/xdot.opencl"
   ;
@@ -57,13 +57,22 @@ TunerSettings XdotGetTunerSettings(const int V, const Arguments<T> &args) {
   settings.local_size_ref = {64};
 
   // Transforms the thread configuration based on the parameters
-  settings.mul_local = (V==1) ? TransformVector{{"WGS1"}} : TransformVector{{"WGS2"}};
-  settings.mul_global = (V==1) ? TransformVector{{"WGS1"}} : TransformVector{{"WGS2"}};
+  settings.mul_local = (V==1) ? TransformVector{{"WGS1_JJ"}} : TransformVector{{"WGS2_JJ"}};
+  settings.mul_global = (V==1) ? TransformVector{{"WGS1_JJ"}} : TransformVector{{"WGS2_JJ"}};
 
   // Sets the tuning parameters and their possible values
-  settings.parameters = {
-    {"WGS"+std::to_string(V), {32, 64, 128, 256, 512, 1024}},
-  };
+  if(V == 1) {
+    settings.parameters = {
+      {"WGS1_JJ", {32, 64, 128, 256, 512, 1024}},
+      {"VEC_SIZE", {1, 2, 4, 8, 16}},
+      {"UNROLL_OPT", {0, 1}},
+    };
+  } else {
+    settings.parameters = {
+      {"WGS2_JJ", {32, 64, 128, 256, 512, 1024}},
+      {"UNROLL_OPT", {0, 1}},
+    };
+  }
 
   // Describes how to compute the performance metrics
   settings.metric_amount = (V==1) ? (2*args.n + 1) * GetBytes(args.precision) : 1 * GetBytes(args.precision);
@@ -82,7 +91,7 @@ LocalMemSizeInfo XdotComputeLocalMemSize(const int V) {
       [] (std::vector<size_t> v) -> size_t {
           return GetBytes(PrecisionValue<T>()) * v[0];
       },
-      {"WGS"+std::to_string(V)}
+      {"WGS"+std::to_string(V)+"_JJ"}
   };}
 
 // Sets the kernel's arguments

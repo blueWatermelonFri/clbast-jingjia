@@ -45,44 +45,85 @@ void Xdot<T>::DoDot(const size_t n,
   TestVectorY(n, y_buffer, y_offset, y_inc);
   TestVectorScalar(1, dot_buffer, dot_offset);
 
-  // Retrieves the Xdot kernels from the compiled binary
-  auto kernel1 = Kernel(program_, "Xdot");
-  auto kernel2 = Kernel(program_, "XdotEpilogue");
+  if(x_inc == 1 && y_inc == 1) {    
+    // Retrieves the Xdot kernels from the compiled binary
+    auto kernel1 = Kernel(program_, "Xdot_JJ");
+    auto kernel2 = Kernel(program_, "XdotEpilogue_JJ");
 
-  // Creates the buffer for intermediate values
-  auto temp_size = 2*db_["WGS2"];
-  auto temp_buffer = Buffer<T>(context_, temp_size);
+    // Creates the buffer for intermediate values
+    auto temp_size = 2*db_["WGS2_JJ"];
+    auto temp_buffer = Buffer<T>(context_, temp_size);
 
-  // Sets the kernel arguments
-  kernel1.SetArgument(0, static_cast<int>(n));
-  kernel1.SetArgument(1, x_buffer());
-  kernel1.SetArgument(2, static_cast<int>(x_offset));
-  kernel1.SetArgument(3, static_cast<int>(x_inc));
-  kernel1.SetArgument(4, y_buffer());
-  kernel1.SetArgument(5, static_cast<int>(y_offset));
-  kernel1.SetArgument(6, static_cast<int>(y_inc));
-  kernel1.SetArgument(7, temp_buffer());
-  kernel1.SetArgument(8, static_cast<int>(do_conjugate));
+    // Sets the kernel arguments
+    kernel1.SetArgument(0, static_cast<int>(n));
+    kernel1.SetArgument(1, x_buffer());
+    kernel1.SetArgument(2, static_cast<int>(x_offset));
+    kernel1.SetArgument(3, static_cast<int>(x_inc));
+    kernel1.SetArgument(4, y_buffer());
+    kernel1.SetArgument(5, static_cast<int>(y_offset));
+    kernel1.SetArgument(6, static_cast<int>(y_inc));
+    kernel1.SetArgument(7, temp_buffer());
+    kernel1.SetArgument(8, static_cast<int>(do_conjugate));
 
-  // Event waiting list
-  auto eventWaitList = std::vector<Event>();
+    // Event waiting list
+    auto eventWaitList = std::vector<Event>();
 
-  // Launches the main kernel
-  auto global1 = std::vector<size_t>{db_["WGS1"]*temp_size};
-  auto local1 = std::vector<size_t>{db_["WGS1"]};
-  auto kernelEvent = Event();
-  RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
-  eventWaitList.push_back(kernelEvent);
+    // Launches the main kernel
+    auto global1 = std::vector<size_t>{db_["WGS1_JJ"]*temp_size};
+    auto local1 = std::vector<size_t>{db_["WGS1_JJ"]};
+    auto kernelEvent = Event();
+    RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
+    eventWaitList.push_back(kernelEvent);
 
-  // Sets the arguments for the epilogue kernel
-  kernel2.SetArgument(0, temp_buffer());
-  kernel2.SetArgument(1, dot_buffer());
-  kernel2.SetArgument(2, static_cast<int>(dot_offset));
+    // Sets the arguments for the epilogue kernel
+    kernel2.SetArgument(0, temp_buffer());
+    kernel2.SetArgument(1, dot_buffer());
+    kernel2.SetArgument(2, static_cast<int>(dot_offset));
 
-  // Launches the epilogue kernel
-  auto global2 = std::vector<size_t>{db_["WGS2"]};
-  auto local2 = std::vector<size_t>{db_["WGS2"]};
-  RunKernel(kernel2, queue_, device_, global2, local2, event_, eventWaitList);
+    // Launches the epilogue kernel
+    auto global2 = std::vector<size_t>{db_["WGS2_JJ"]};
+    auto local2 = std::vector<size_t>{db_["WGS2_JJ"]};
+    RunKernel(kernel2, queue_, device_, global2, local2, event_, eventWaitList);
+  } else {
+    // Retrieves the Xdot kernels from the compiled binary
+    auto kernel1 = Kernel(program_, "Xdot");
+    auto kernel2 = Kernel(program_, "XdotEpilogue");
+
+    // Creates the buffer for intermediate values
+    auto temp_size = 2*db_["WGS2"];
+    auto temp_buffer = Buffer<T>(context_, temp_size);
+
+    // Sets the kernel arguments
+    kernel1.SetArgument(0, static_cast<int>(n));
+    kernel1.SetArgument(1, x_buffer());
+    kernel1.SetArgument(2, static_cast<int>(x_offset));
+    kernel1.SetArgument(3, static_cast<int>(x_inc));
+    kernel1.SetArgument(4, y_buffer());
+    kernel1.SetArgument(5, static_cast<int>(y_offset));
+    kernel1.SetArgument(6, static_cast<int>(y_inc));
+    kernel1.SetArgument(7, temp_buffer());
+    kernel1.SetArgument(8, static_cast<int>(do_conjugate));
+
+    // Event waiting list
+    auto eventWaitList = std::vector<Event>();
+
+    // Launches the main kernel
+    auto global1 = std::vector<size_t>{db_["WGS1"]*temp_size};
+    auto local1 = std::vector<size_t>{db_["WGS1"]};
+    auto kernelEvent = Event();
+    RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
+    eventWaitList.push_back(kernelEvent);
+
+    // Sets the arguments for the epilogue kernel
+    kernel2.SetArgument(0, temp_buffer());
+    kernel2.SetArgument(1, dot_buffer());
+    kernel2.SetArgument(2, static_cast<int>(dot_offset));
+
+    // Launches the epilogue kernel
+    auto global2 = std::vector<size_t>{db_["WGS2"]};
+    auto local2 = std::vector<size_t>{db_["WGS2"]};
+    RunKernel(kernel2, queue_, device_, global2, local2, event_, eventWaitList);
+  }
 }
 
 // =================================================================================================
