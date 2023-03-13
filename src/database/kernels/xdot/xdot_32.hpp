@@ -11,7 +11,7 @@ namespace clblast {
 namespace database {
 
 const DatabaseEntry XdotSingle = {
-  "Xdot", Precision::kSingle, {"WGS1", "WGS2", "WGS1_JJ", "WGS2_JJ", "VEC_SIZE", "UNROLL_OPT"}, {
+  "Xdot", Precision::kSingle, {"WGS1", "WGS2"}, {
     { // AMD GPUs
       kDeviceTypeGPU, "AMD", {
         { "Ellesmere", {
@@ -175,14 +175,6 @@ const DatabaseEntry XdotSingle = {
         { "default", {
           { Name{"QUALCOMM Adreno(TM)                               "}, Params{ 256, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
           { kDeviceNameDefault                                        , Params{ 128, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-        } },
-      }
-    },
-    { // JJW GPUS
-      kDeviceTypeGPU, "Jingjia Micro", {
-        { "default", {
-          { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 256, 64, 32, 64, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-          { kDeviceNameDefault                                        , Params{ 256, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
         } },
       }
     },
