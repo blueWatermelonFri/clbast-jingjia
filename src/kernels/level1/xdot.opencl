@@ -103,16 +103,13 @@ void XdotEpilogue(const __global real* restrict input,
 // add JJ-XDOT-OPTIMIZE-VECTORIZE
 // =================================================================================================
 #ifndef WGS1_JJ
-  #define WGS1_JJ 64     // The local work-group size of the main kernel
+  #define WGS1_JJ 32     // The local work-group size of the main kernel
 #endif
 #ifndef WGS2_JJ
-  #define WGS2_JJ 64     // The local work-group size of the epilogue kernel
+  #define WGS2_JJ 128     // The local work-group size of the epilogue kernel
 #endif
 #ifndef VEC_SIZE
   #define VEC_SIZE 1     // Vector Size
-#endif
-#ifndef UNROLL_OPT
-  #define UNROLL_OPT 0   // UNROLL operation value: 0=off, 1=on.
 #endif
 
 #if VEC_SIZE == 1
@@ -248,7 +245,7 @@ void Xdot_JJ(const int n,
 #endif
   barrier(CLK_LOCAL_MEM_FENCE);
 
-#if UNROLL_OPT == 0
+#ifndef UNROLL_OPT
   // Performs reduction in local memory
   for (int s=WGS1_JJ/2; s>0; s=s>>1) {
     if (lid < s) {
@@ -302,7 +299,7 @@ void XdotEpilogue_JJ(const __global real* restrict input,
   // Performs the first step of the reduction while loading the data
   Add(lm[lid], input[lid], input[lid + WGS2_JJ]);
   barrier(CLK_LOCAL_MEM_FENCE);
-#if UNROLL_OPT == 0
+#ifndef UNROLL_OPT
   // Performs reduction in local memory
   for (int s=WGS2_JJ/2; s>0; s=s>>1) {
     if (lid < s) {

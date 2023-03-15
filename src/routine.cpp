@@ -122,6 +122,14 @@ void Routine::InitProgram(std::initializer_list<const char *> source) {
   auto source_string = std::string{""};
   for (const auto &kernel_name : kernel_names_) {
     source_string += db_(kernel_name).GetDefines();
+
+    //xdot optimization;
+    if((kernel_name == "Xdot") && (precision_ == Precision::kSingle)) {
+      source_string += 
+        #include "kernels/level1/Xdot_32.h"
+      ;
+      //printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
+    }
   }
 
   // Adds routine-specific code to the constructed source string
