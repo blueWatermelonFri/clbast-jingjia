@@ -26,6 +26,7 @@ class Xdot: public Routine {
 
   // Constructor
   Xdot(Queue &queue, EventPointer event, const std::string &name = "DOT");
+  Xdot(Queue &queue, EventPointer event, int n, const std::string &name = "DOT");
 
   // Templated-precision implementation of the routine
   void DoDot(const size_t n,

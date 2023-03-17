@@ -103,13 +103,13 @@ void XdotEpilogue(const __global real* restrict input,
 // add JJ-XDOT-OPTIMIZE-VECTORIZE
 // =================================================================================================
 #ifndef WGS1_JJ
-  #define WGS1_JJ 32     // The local work-group size of the main kernel
+  #define WGS1_JJ 1024     // The local work-group size of the main kernel
 #endif
 #ifndef WGS2_JJ
-  #define WGS2_JJ 128     // The local work-group size of the epilogue kernel
+  #define WGS2_JJ 32     // The local work-group size of the epilogue kernel
 #endif
 #ifndef VEC_SIZE
-  #define VEC_SIZE 1     // Vector Size
+  #define VEC_SIZE 4     // Vector Size
 #endif
 
 #if VEC_SIZE == 1
@@ -198,14 +198,13 @@ inline realV MultiplyAddVectorVector(realV cvec, const realV aval, const realV b
   return cvec;
 }
 
-inline void warpReduce(volatile __local float* cache, int tid, const int threads){
-  if (threads >= 128) cache[tid] += cache[tid + 64];
-  if (threads >= 64) cache[tid] += cache[tid + 32];
-  if (threads >= 32) cache[tid] += cache[tid + 16];
-  if (threads >= 16) cache[tid] += cache[tid + 8];
-  if (threads >= 8) cache[tid] += cache[tid + 4];
-  if (threads >= 4) cache[tid] += cache[tid + 2];
-  if (threads >= 2) cache[tid] += cache[tid + 1];
+inline void warpReduce(volatile __local float* cache, int tid){
+    if(tid < 32) cache[tid] += cache[tid + 32];
+    if(tid < 16) cache[tid] += cache[tid + 16];
+    if(tid < 8) cache[tid] += cache[tid + 8];
+    if(tid < 4) cache[tid] += cache[tid + 4];
+    if(tid < 2) cache[tid] += cache[tid + 2];
+    if(tid == 0) cache[tid] += cache[tid + 1];
 }
 
 // =================================================================================================
@@ -220,6 +219,18 @@ void Xdot_JJ(const int n,
   const int wgid = get_group_id(0);
   const int num_groups = get_num_groups(0);
 
+#ifdef SCALAR
+  real acc;
+  SetToZero(acc);
+  int id = wgid*WGS1_JJ + lid;
+  while (id < n) {
+    real x = xgm[id + x_offset];
+    real y = ygm[id + y_offset];
+    MultiplyAdd(acc, x, y);
+    id += WGS1_JJ*num_groups;
+  }
+  lm[lid] = acc;
+#else 
   realV acc;
   SetRealVToZero(acc); 
   const int steps = WGS1_JJ * num_groups * VEC_SIZE;
@@ -232,7 +243,7 @@ void Xdot_JJ(const int n,
     id += steps;
   }
   lm[lid]=RealVToReal(acc);
-#if VEC_SIZE != 1
+
   real acc_scalar;
   SetToZero(acc_scalar);
   id = n_loops + wgid*WGS1_JJ + lid;
@@ -245,43 +256,14 @@ void Xdot_JJ(const int n,
 #endif
   barrier(CLK_LOCAL_MEM_FENCE);
 
-#ifndef UNROLL_OPT
-  // Performs reduction in local memory
-  for (int s=WGS1_JJ/2; s>0; s=s>>1) {
-    if (lid < s) {
-      Add(lm[lid], lm[lid], lm[lid + s]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-#else
- if(WGS1_JJ >= 1024) {
-    if(lid < 512) {
-      Add(lm[lid], lm[lid], lm[lid+512]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-  if(WGS1_JJ >= 512) {
-    if(lid < 256) {
-      Add(lm[lid], lm[lid], lm[lid+256]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }  
-  if(WGS1_JJ >= 256) {
-    if(lid < 128) {
-      Add(lm[lid], lm[lid], lm[lid+128]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-  if(WGS1_JJ >= 128) {
-    if(lid < 64) {
-      Add(lm[lid], lm[lid], lm[lid+64]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-  if(lid < 64) {
-    warpReduce(lm, lid, WGS1_JJ);
-  }
-#endif
+  if(lid < 256) { Add(lm[lid], lm[lid], lm[lid+256]); }
+  barrier(CLK_LOCAL_MEM_FENCE);  
+  if(lid < 128) { Add(lm[lid], lm[lid], lm[lid+128]); }
+  barrier(CLK_LOCAL_MEM_FENCE);
+  if(lid < 64) { Add(lm[lid], lm[lid], lm[lid+64]); }
+  barrier(CLK_LOCAL_MEM_FENCE);
+  warpReduce(lm, lid);
+
   // Stores the per-workgroup result
   if (lid == 0) {
     output[wgid] = lm[0];
@@ -299,43 +281,7 @@ void XdotEpilogue_JJ(const __global real* restrict input,
   // Performs the first step of the reduction while loading the data
   Add(lm[lid], input[lid], input[lid + WGS2_JJ]);
   barrier(CLK_LOCAL_MEM_FENCE);
-#ifndef UNROLL_OPT
-  // Performs reduction in local memory
-  for (int s=WGS2_JJ/2; s>0; s=s>>1) {
-    if (lid < s) {
-      Add(lm[lid], lm[lid], lm[lid + s]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-#else 
-  if(WGS2_JJ >= 1024) {
-    if(lid < 512) {
-      Add(lm[lid], lm[lid], lm[lid+512]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-  if(WGS2_JJ >= 512) {
-    if(lid < 256) {
-      Add(lm[lid], lm[lid], lm[lid+256]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }  
-  if(WGS2_JJ >= 256) {
-    if(lid < 128) {
-      Add(lm[lid], lm[lid], lm[lid+128]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-  if(WGS2_JJ >= 128) {
-    if(lid < 64) {
-      Add(lm[lid], lm[lid], lm[lid+64]);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-  }
-  if(lid < 64) {
-    warpReduce(lm, lid, WGS2_JJ);
-  }
-#endif
+  warpReduce(lm, lid);
   // Stores the final result
   if (lid == 0) {
     dot[dot_offset] = lm[0];

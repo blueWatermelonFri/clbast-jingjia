@@ -26,6 +26,12 @@ Xdot<T>::Xdot(Queue &queue, EventPointer event, const std::string &name):
     #include "../../kernels/level1/xdot.opencl"
     }) {
 }
+template <typename T>
+Xdot<T>::Xdot(Queue &queue, EventPointer event, int n, const std::string &name):
+    Routine(queue, event, name, n, {"Xdot"}, PrecisionValue<T>(), {}, {
+    #include "../../kernels/level1/xdot.opencl"
+    }) {
+}
 
 // =================================================================================================
 

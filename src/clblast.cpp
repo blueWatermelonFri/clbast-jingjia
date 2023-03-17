@@ -270,7 +270,7 @@ StatusCode Dot(const size_t n,
                cl_command_queue* queue, cl_event* event) {
   try {
     auto queue_cpp = Queue(*queue);
-    auto routine = Xdot<T>(queue_cpp, event);
+    auto routine = Xdot<T>(queue_cpp, event, n);
     routine.DoDot(n,
                   Buffer<T>(dot_buffer), dot_offset,
                   Buffer<T>(x_buffer), x_offset, x_inc,
