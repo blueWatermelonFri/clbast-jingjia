@@ -144,8 +144,8 @@ inline real RealVToReal(realV a) {
 #elif VEC_SIZE == 8
   a.s0 = a.s0 + a.s1 + a.s2 + a.s3 + a.s4 + a.s5 + a.s6 + a.s7;
 #elif VEC_SIZE == 16
-  a.s0 = a.s0 + a.s1 + a.s2 + a.s3 + a.s4 + a.s5
-   + a.s6 + a.s7 + a.s8 + a.s9 + a.sA + a.sB + a.sC + a.sD + a.sE;
+  a.s0 = a.s0 + a.s1 + a.s2 + a.s3 + a.s4 + a.s5 + a.s6 + a.s7 +
+    a.s8 + a.s9 + a.sA + a.sB + a.sC + a.sD + a.sE + a.sF;
 #endif
   return a.s0;
 #endif
@@ -192,8 +192,7 @@ inline realV MultiplyAddVectorVector(realV cvec, const realV aval, const realV b
   return cvec;
 }
 
-inline void warpReduce(volatile __local float* cache, int tid){
-    if(tid < 32) cache[tid] += cache[tid + 32];
+inline void warpReduce_JJ(volatile __local real* cache, int tid) {
     if(tid < 16) cache[tid] += cache[tid + 16];
     if(tid < 8) cache[tid] += cache[tid + 8];
     if(tid < 4) cache[tid] += cache[tid + 4];
@@ -203,7 +202,11 @@ inline void warpReduce(volatile __local float* cache, int tid){
 
 // =================================================================================================
 
-__kernel __attribute__((reqd_work_group_size(WGS1_JJ, 1, 1)))
+#if RELAX_WORKGROUP_SIZE == 1
+  __kernel
+#else
+  __kernel __attribute__((reqd_work_group_size(WGS1_JJ, 1, 1)))
+#endif
 void Xdot_JJ(const int n,
           const __global real* restrict xgm, const int x_offset, const int x_inc,
           const __global real* restrict ygm, const int y_offset, const int y_inc,
@@ -212,35 +215,39 @@ void Xdot_JJ(const int n,
   const int lid = get_local_id(0);
   const int wgid = get_group_id(0);
   const int num_groups = get_num_groups(0);
-
 #ifdef SMALLER_N
+  
+  // Performs multiplication and the first steps of the reduction
   real acc;
   SetToZero(acc);
   int id = wgid*WGS1_JJ + lid;
-  const int steps = WGS1_JJ*num_groups;
+  const int steps =  WGS1_JJ*num_groups;
   while (id < n) {
-    real x = xgm[id + x_offset];
-    real y = ygm[id + y_offset];
+    real x = xgm[id*x_inc + x_offset];
+    real y = ygm[id*y_inc + y_offset];
+    if (do_conjugate) { COMPLEX_CONJUGATE(x); }
     MultiplyAdd(acc, x, y);
     id += steps;
   }
   lm[lid] = acc;
   barrier(CLK_LOCAL_MEM_FENCE);
-  
+
+  // Performs reduction in local memory
   if(lid < 64) { Add(lm[lid], lm[lid], lm[lid+64]); }
   barrier(CLK_LOCAL_MEM_FENCE);
-  warpReduce(lm, lid);
-#else
+  if(lid < 32) { Add(lm[lid], lm[lid], lm[lid+32]); }
+  warpReduce_JJ(lm, lid);
+#else 
   realV acc;
   SetRealVToZero(acc); 
-  const int steps = WGS1_JJ * num_groups * VEC_SIZE;
+  const int steps1 = WGS1_JJ * num_groups * VEC_SIZE;
   const int n_loops = n / VEC_SIZE * VEC_SIZE;  
   int id = (wgid*WGS1_JJ + lid)*VEC_SIZE;
   while(id < n_loops) {
     realV x = *((realV*)(&xgm[id + x_offset]));
     realV y = *((realV*)(&ygm[id + y_offset]));
     acc = MultiplyAddVectorVector(acc, x, y);
-    id += steps;
+    id += steps1;
   }
   lm[lid]=RealVToReal(acc);
   #if VEC_SIZE != 1
@@ -262,7 +269,8 @@ void Xdot_JJ(const int n,
   barrier(CLK_LOCAL_MEM_FENCE);
   if(lid < 64) { Add(lm[lid], lm[lid], lm[lid+64]); }
   barrier(CLK_LOCAL_MEM_FENCE);
-  warpReduce(lm, lid);
+  if(lid < 32) { Add(lm[lid], lm[lid], lm[lid+32]); }
+  warpReduce_JJ(lm, lid);
 #endif
   // Stores the per-workgroup result
   if (lid == 0) {
@@ -272,14 +280,21 @@ void Xdot_JJ(const int n,
 
 // =================================================================================================
 
-__kernel __attribute__((reqd_work_group_size(WGS2_JJ, 1, 1)))
+#if RELAX_WORKGROUP_SIZE == 1
+  __kernel
+#else
+  __kernel __attribute__((reqd_work_group_size(WGS2_JJ, 1, 1)))
+#endif
 void XdotEpilogue_JJ(const __global real* restrict input,
                   __global real* dot, const int dot_offset) {
   __local real lm[WGS2_JJ];
   const int lid = get_local_id(0);
 
   // Performs the first step of the reduction while loading the data
-  warpReduce(lm, lid);
+  Add(lm[lid], input[lid], input[lid + WGS2_JJ]);
+  barrier(CLK_LOCAL_MEM_FENCE);
+  warpReduce_JJ(lm, lid);
+
   // Stores the final result
   if (lid == 0) {
     dot[dot_offset] = lm[0];

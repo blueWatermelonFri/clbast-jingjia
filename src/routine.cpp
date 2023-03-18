@@ -83,9 +83,41 @@ Routine::Routine(Queue &queue, EventPointer event, const std::string &name, int 
   InitProgramWithUserDefine(source, n);
 }
 
-int Routine::GetXdotRoutineLevel(int n) {
-  if(n < 2097152) return 0;
-  else return 1;
+void Routine::GetXdotParamValues(const Precision &p, int n, std::vector<size_t>& res) 
+{  
+  if(p == Precision::kHalf) {
+    res = std::vector<size_t>{512, 32, 1};
+  } else if(p == Precision::kSingle) {
+    if(n < 2097152) {
+      res = std::vector<size_t>{512, 32, 1};
+    } else {
+      res = std::vector<size_t>{512, 32, 0};
+    } 
+  } else if(p == Precision::kDouble) {
+    res = std::vector<size_t>{128, 32, 0};
+  } 
+}
+
+std::string Routine::GetXdotParamValuesStr(std::vector<size_t>& vec) {
+  std::string defines{"_"};
+  for(size_t v:vec) {
+    defines += std::to_string(v);
+  }
+  return defines;
+}
+
+std::string Routine::GetXdotHeaderStr(std::vector<size_t>& vec) {
+  std::string header{};
+    header = "#define WGS1_JJ ";
+    header += std::to_string(vec[0]);
+    header += "\n#define WGS2_JJ ";
+    header += std::to_string(vec[1]);
+  if(vec[2] == 0) {
+    header += "\n#define SMALLER_N\n";
+  } else {
+    header += "\n#define VEC_SIZE 8\n";
+  } 
+  return header;
 }
 
 void Routine::InitProgram(std::initializer_list<const char *> source) {
@@ -165,12 +197,17 @@ void Routine::InitProgram(std::initializer_list<const char *> source) {
 }
 
 void Routine::InitProgramWithUserDefine(std::initializer_list<const char *> source, int n) {
-  int level = GetXdotRoutineLevel(n);
 
   // Determines the identifier for this particular routine call
   auto routine_info = routine_name_;
   for (const auto &kernel_name : kernel_names_) {
-    routine_info += "_" + kernel_name + db_(kernel_name).GetValuesString() + "_" + std::to_string(level);
+    if(kernel_name == "Xdot") {
+      std::vector<size_t> vec;
+      GetXdotParamValues(precision_, n, vec);
+      routine_info += "_" + kernel_name + GetXdotParamValuesStr(vec);
+    } else {
+      routine_info += "_" + kernel_name + db_(kernel_name).GetValuesString();
+    }
   }
   log_debug(routine_info);
 
@@ -178,8 +215,10 @@ void Routine::InitProgramWithUserDefine(std::initializer_list<const char *> sour
   bool has_program;
   program_ = ProgramCache::Instance().Get(ProgramKeyRef{ context_(), device_(), precision_, routine_info },
                                           &has_program);
-  if (has_program) { return; }
-
+  if (has_program) { 
+    // printf("use kernel(%d):%s.", precision_, routine_info.c_str());
+    return; 
+  }
   // Sets the build options from an environmental variable (if set)
   auto options = std::vector<std::string>();
   const auto environment_variable = std::getenv("CLBLAST_BUILD_OPTIONS");
@@ -222,16 +261,12 @@ void Routine::InitProgramWithUserDefine(std::initializer_list<const char *> sour
   for (const auto &kernel_name : kernel_names_) {
     source_string += db_(kernel_name).GetDefines();
     //xdot optimization;
-    if((kernel_name == "Xdot") && (precision_ == Precision::kSingle)) {
-      if(level == 0) {
-        source_string += "#define WGS1_JJ 128\n#define WGS2_JJ 32\n#define SMALLER_N\n";
-          // #include "kernels/level1/Xdot_32_0.h";
-      } else if(level == 1) {
-        source_string += "#define WGS1_JJ 512\n#define WGS2_JJ 32\n#define VEC_SIZE 8\n";
-          // #include "kernels/level1/Xdot_32_1.h";
-      } 
-      // printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
-    }
+    if(kernel_name == "Xdot") {
+      std::vector<size_t> vec;
+      GetXdotParamValues(precision_, n, vec);
+      source_string += GetXdotHeaderStr(vec);
+      printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
+    } 
   }
 
   // Adds routine-specific code to the constructed source string

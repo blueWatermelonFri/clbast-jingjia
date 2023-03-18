@@ -67,7 +67,9 @@ class Routine {
                    const std::vector<std::string> &routines, const Precision precision,
                    const std::vector<database::DatabaseEntry> &userDatabase,
                    std::initializer_list<const char *> source);
-  int GetXdotRoutineLevel(int n);
+  void GetXdotParamValues(const Precision &p, int n, std::vector<size_t>& res);
+  std::string GetXdotParamValuesStr(std::vector<size_t>& vec);
+  std::string GetXdotHeaderStr(std::vector<size_t>& vec);
 
   // List of kernel-routine look-ups
   static const std::vector<std::string> routines_axpy;
