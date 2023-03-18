@@ -86,12 +86,12 @@ Routine::Routine(Queue &queue, EventPointer event, const std::string &name, int 
 void Routine::GetXdotParamValues(const Precision &p, int n, std::vector<size_t>& res) 
 {  
   if(p == Precision::kHalf) {
-    res = std::vector<size_t>{512, 32, 1};
+    res = std::vector<size_t>{128, 32, 0};
   } else if(p == Precision::kSingle) {
     if(n < 2097152) {
-      res = std::vector<size_t>{512, 32, 1};
+      res = std::vector<size_t>{128, 32, 0};//WGS1=128,WGS2=32,version0;
     } else {
-      res = std::vector<size_t>{512, 32, 0};
+      res = std::vector<size_t>{512, 32, 1};//WGS1=512,WGS2=32,version1;
     } 
   } else if(p == Precision::kDouble) {
     res = std::vector<size_t>{128, 32, 0};
@@ -265,7 +265,7 @@ void Routine::InitProgramWithUserDefine(std::initializer_list<const char *> sour
       std::vector<size_t> vec;
       GetXdotParamValues(precision_, n, vec);
       source_string += GetXdotHeaderStr(vec);
-      printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
+      // printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
     } 
   }
 

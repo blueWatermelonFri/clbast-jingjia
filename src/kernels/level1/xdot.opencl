@@ -118,87 +118,48 @@ void XdotEpilogue(const __global real* restrict input,
   typedef real16 realV;
 #endif
 
-inline void SetRealVToZero(realV a) {
 #if VEC_SIZE == 1
-  SetToZero(a);
+  #define SetRealVToZero(a) a=ZERO
 #elif VEC_SIZE == 2
-  a = (realV)(0.0, 0.0);
+  #define SetRealVToZero(a) a.s0=ZERO;a.s1=ZERO
 #elif VEC_SIZE == 4
-  a = (realV)(0.0, 0.0, 0.0, 0.0);
+  #define SetRealVToZero(a) a.s0=ZERO;a.s1=ZERO;a.s2=ZERO;a.s3=ZERO
 #elif VEC_SIZE == 8
-  a = (realV)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  #define SetRealVToZero(a) a.s0=ZERO;a.s1=ZERO;a.s2=ZERO;a.s3=ZERO;a.s4=ZERO;a.s5=ZERO;a.s6=ZERO;\
+  a.s7=ZERO
 #elif VEC_SIZE == 16
-  a = (realV)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 
-    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  #define SetRealVToZero(a) a.s0=ZERO;a.s1=ZERO;a.s2=ZERO;a.s3=ZERO;a.s4=ZERO;a.s5=ZERO;a.s6=ZERO;\
+  a.s7=ZERO;a.s8=ZERO;a.s9=ZERO;a.sA=ZERO;a.sB=ZERO;a.sC=ZERO;a.sD=ZERO;a.sE=ZERO;a.sF=ZERO
 #endif
-}
 
-inline real RealVToReal(realV a) {
 #if VEC_SIZE == 1
-  return a;
-#else
-#if VEC_SIZE == 2
-  a.s0 = a.s0 + a.s1;
-#elif VEC_SIZE == 4
-  a.s0 = a.s0 + a.s1 + a.s2 + a.s3;
-#elif VEC_SIZE == 8
-  a.s0 = a.s0 + a.s1 + a.s2 + a.s3 + a.s4 + a.s5 + a.s6 + a.s7;
-#elif VEC_SIZE == 16
-  a.s0 = a.s0 + a.s1 + a.s2 + a.s3 + a.s4 + a.s5 + a.s6 + a.s7 +
-    a.s8 + a.s9 + a.sA + a.sB + a.sC + a.sD + a.sE + a.sF;
-#endif
-  return a.s0;
-#endif
-}
-
-inline realV MultiplyAddVectorVector(realV cvec, const realV aval, const realV bvec) {
-#if VEC_SIZE == 1
-  MultiplyAdd(cvec, aval, bvec);
+  #define RealVToReal(a) 
 #elif VEC_SIZE == 2
-  MultiplyAdd(cvec.x, aval.x, bvec.x);
-  MultiplyAdd(cvec.y, aval.y, bvec.y);
+  #define RealVToReal(a) a.s0=a.s0+a.s1
 #elif VEC_SIZE == 4
-  MultiplyAdd(cvec.x, aval.x, bvec.x);
-  MultiplyAdd(cvec.y, aval.y, bvec.y);
-  MultiplyAdd(cvec.z, aval.z, bvec.z);
-  MultiplyAdd(cvec.w, aval.w, bvec.w);
+  #define RealVToReal(a) a.s0=a.s0+a.s1+a.s2+a.s3
 #elif VEC_SIZE == 8
-  MultiplyAdd(cvec.s0, aval.s0, bvec.s0);
-  MultiplyAdd(cvec.s1, aval.s1, bvec.s1);
-  MultiplyAdd(cvec.s2, aval.s2, bvec.s2);
-  MultiplyAdd(cvec.s3, aval.s3, bvec.s3);
-  MultiplyAdd(cvec.s4, aval.s4, bvec.s4);
-  MultiplyAdd(cvec.s5, aval.s5, bvec.s5);
-  MultiplyAdd(cvec.s6, aval.s6, bvec.s6);
-  MultiplyAdd(cvec.s7, aval.s7, bvec.s7);
+  #define RealVToReal(a) a.s0=a.s0+a.s1+a.s2+a.s3+a.s4+a.s5+a.s6+a.s7
 #elif VEC_SIZE == 16
-  MultiplyAdd(cvec.s0, aval.s0, bvec.s0);
-  MultiplyAdd(cvec.s1, aval.s1, bvec.s1);
-  MultiplyAdd(cvec.s2, aval.s2, bvec.s2);
-  MultiplyAdd(cvec.s3, aval.s3, bvec.s3);
-  MultiplyAdd(cvec.s4, aval.s4, bvec.s4);
-  MultiplyAdd(cvec.s5, aval.s5, bvec.s5);
-  MultiplyAdd(cvec.s6, aval.s6, bvec.s6);
-  MultiplyAdd(cvec.s7, aval.s7, bvec.s7);
-  MultiplyAdd(cvec.s8, aval.s8, bvec.s8);
-  MultiplyAdd(cvec.s9, aval.s9, bvec.s9);
-  MultiplyAdd(cvec.sA, aval.sA, bvec.sA);
-  MultiplyAdd(cvec.sB, aval.sB, bvec.sB);
-  MultiplyAdd(cvec.sC, aval.sC, bvec.sC);
-  MultiplyAdd(cvec.sD, aval.sD, bvec.sD);
-  MultiplyAdd(cvec.sE, aval.sE, bvec.sE);
-  MultiplyAdd(cvec.sF, aval.sF, bvec.sF);
+  #define RealVToReal(a) a.s0=a.s0+a.s1+a.s2+a.s3+a.s4+a.s5+a.s6+a.s7+a.s8+a.s9+a.sA+a.sB+a.sC+a.sD+\
+  a.sE+a.sF
 #endif
-  return cvec;
-}
 
-inline void warpReduce_JJ(volatile __local real* cache, int tid) {
-    if(tid < 16) cache[tid] += cache[tid + 16];
-    if(tid < 8) cache[tid] += cache[tid + 8];
-    if(tid < 4) cache[tid] += cache[tid + 4];
-    if(tid < 2) cache[tid] += cache[tid + 2];
-    if(tid == 0) cache[tid] += cache[tid + 1];
-}
+
+#if VEC_SIZE == 1
+  #define MultiplyAddVectorVector(c,a,b) c=a*b
+#elif VEC_SIZE == 2
+  #define MultiplyAddVectorVector(c,a,b) c.x=a.x*b.x;c.y=a.y*b.y
+#elif VEC_SIZE == 4
+  #define MultiplyAddVectorVector(c,a,b) c.x=a.x*b.x;c.y=a.y*b.y;c.z=a.z*b.z;c.w=a.w*b.w
+#elif VEC_SIZE == 8
+  #define MultiplyAddVectorVector(c,a,b) c.x=a.x*b.x;c.y=a.y*b.y;c.z=a.z*b.z;c.w=a.w*b.w;c.s4=a.s4*b.s4;\
+  c.s5=a.s5*b.s5;c.s6=a.s6*b.s6;c.s7=a.s7*b.s7
+#elif VEC_SIZE == 16
+  #define MultiplyAddVectorVector(c,a,b) c.x=a.x*b.x;c.y=a.y*b.y;c.z=a.z*b.z;c.w=a.w*b.w;c.s4=a.s4*b.s4;\
+  c.s5=a.s5*b.s5;c.s6=a.s6*b.s6;c.s7=a.s7*b.s7;c.s8=a.s8*b.s8;c.s9=a.s9*b.s9;c.sA=a.sA*b.sA;c.sB=a.sB*b.sB;\
+  c.sC=a.sC*b.sC;c.sD=a.sD*b.sD;c.sE=a.sE*b.sE;c.sF=a.sF*b.sF
+#endif
 
 // =================================================================================================
 
@@ -215,8 +176,8 @@ void Xdot_JJ(const int n,
   const int lid = get_local_id(0);
   const int wgid = get_group_id(0);
   const int num_groups = get_num_groups(0);
-#ifdef SMALLER_N
-  
+
+#ifdef SMALLER_N  
   // Performs multiplication and the first steps of the reduction
   real acc;
   SetToZero(acc);
@@ -235,8 +196,12 @@ void Xdot_JJ(const int n,
   // Performs reduction in local memory
   if(lid < 64) { Add(lm[lid], lm[lid], lm[lid+64]); }
   barrier(CLK_LOCAL_MEM_FENCE);
-  if(lid < 32) { Add(lm[lid], lm[lid], lm[lid+32]); }
-  warpReduce_JJ(lm, lid);
+  if(lid < 32) lm[lid] += lm[lid + 32];
+  if(lid < 16) lm[lid] += lm[lid + 16];
+  if(lid < 8)  lm[lid] += lm[lid + 8];
+  if(lid < 4)  lm[lid] += lm[lid + 4];
+  if(lid < 2)  lm[lid] += lm[lid + 2];
+  if(lid == 0) lm[lid] += lm[lid + 1];
 #else 
   realV acc;
   SetRealVToZero(acc); 
@@ -246,10 +211,13 @@ void Xdot_JJ(const int n,
   while(id < n_loops) {
     realV x = *((realV*)(&xgm[id + x_offset]));
     realV y = *((realV*)(&ygm[id + y_offset]));
-    acc = MultiplyAddVectorVector(acc, x, y);
+    MultiplyAddVectorVector(acc, x, y);
     id += steps1;
   }
-  lm[lid]=RealVToReal(acc);
+  RealVToReal(acc);
+  lm[lid]= (VEC_SIZE == 1? acc:acc.s0);
+  barrier(CLK_LOCAL_MEM_FENCE);
+
   #if VEC_SIZE != 1
     real acc_scalar;
     SetToZero(acc_scalar);
@@ -269,8 +237,12 @@ void Xdot_JJ(const int n,
   barrier(CLK_LOCAL_MEM_FENCE);
   if(lid < 64) { Add(lm[lid], lm[lid], lm[lid+64]); }
   barrier(CLK_LOCAL_MEM_FENCE);
-  if(lid < 32) { Add(lm[lid], lm[lid], lm[lid+32]); }
-  warpReduce_JJ(lm, lid);
+  if(lid < 32) lm[lid] += lm[lid + 32];
+  if(lid < 16) lm[lid] += lm[lid + 16];
+  if(lid < 8)  lm[lid] += lm[lid + 8];
+  if(lid < 4)  lm[lid] += lm[lid + 4];
+  if(lid < 2)  lm[lid] += lm[lid + 2];
+  if(lid == 0) lm[lid] += lm[lid + 1];
 #endif
   // Stores the per-workgroup result
   if (lid == 0) {
@@ -289,11 +261,14 @@ void XdotEpilogue_JJ(const __global real* restrict input,
                   __global real* dot, const int dot_offset) {
   __local real lm[WGS2_JJ];
   const int lid = get_local_id(0);
-
   // Performs the first step of the reduction while loading the data
   Add(lm[lid], input[lid], input[lid + WGS2_JJ]);
   barrier(CLK_LOCAL_MEM_FENCE);
-  warpReduce_JJ(lm, lid);
+  if(lid < 16) lm[lid] += lm[lid + 16];
+  if(lid < 8)  lm[lid] += lm[lid + 8];
+  if(lid < 4)  lm[lid] += lm[lid + 4];
+  if(lid < 2)  lm[lid] += lm[lid + 2];
+  if(lid == 0) lm[lid] += lm[lid + 1];
 
   // Stores the final result
   if (lid == 0) {
