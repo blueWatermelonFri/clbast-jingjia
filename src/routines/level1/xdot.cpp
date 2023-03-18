@@ -103,8 +103,13 @@ void Xdot<T>::DoDot_JJ(const size_t n,
                     const Buffer<T> &x_buffer, const size_t x_offset, const size_t x_inc,
                     const Buffer<T> &y_buffer, const size_t y_offset, const size_t y_inc,
                     const bool do_conjugate) {
-  const size_t WGS1_JJ = 32;
-  const size_t WGS2_JJ = 128;
+  int level = Routine::GetXdotRoutineLevel(n);
+  size_t WGS1_JJ = 512;
+  size_t WGS2_JJ = 32;
+  if(level == 0) {
+    WGS1_JJ = 128;
+    WGS2_JJ = 32;
+  }
 
   // Retrieves the Xdot kernels from the compiled binary
   auto kernel1 = Kernel(program_, "Xdot_JJ");

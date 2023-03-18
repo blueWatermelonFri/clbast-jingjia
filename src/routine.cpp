@@ -84,7 +84,7 @@ Routine::Routine(Queue &queue, EventPointer event, const std::string &name, int 
 }
 
 int Routine::GetXdotRoutineLevel(int n) {
-  if(n < 524288) return 0;
+  if(n < 2097152) return 0;
   else return 1;
 }
 
@@ -224,15 +224,13 @@ void Routine::InitProgramWithUserDefine(std::initializer_list<const char *> sour
     //xdot optimization;
     if((kernel_name == "Xdot") && (precision_ == Precision::kSingle)) {
       if(level == 0) {
-        source_string += 
-          #include "kernels/level1/Xdot_32_0.h"
-        ;
+        source_string += "#define WGS1_JJ 128\n#define WGS2_JJ 32\n#define SMALLER_N\n";
+          // #include "kernels/level1/Xdot_32_0.h";
       } else if(level == 1) {
-        source_string += 
-          #include "kernels/level1/Xdot_32_1.h"
-        ;
+        source_string += "#define WGS1_JJ 512\n#define WGS2_JJ 32\n#define VEC_SIZE 8\n";
+          // #include "kernels/level1/Xdot_32_1.h";
       } 
-      //printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
+      // printf("Routine::InitProgram source_string:\n*%s*\n", source_string.c_str());
     }
   }
 
