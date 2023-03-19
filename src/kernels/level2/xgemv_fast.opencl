@@ -2,26 +2,14 @@
 R"(
 
 // Variable for testing
-#define WGSMAXFAST 1024
+#define WGSMAX 1024
 
 // local memory: 32KB, 8192 floats.
-#define WPL_FAST 256 // work per loop
+#define WPL 256 // work per loop
 
 // =================================================================================================
 
-#define VEC_SIZE_FAST 4
-
-#if VEC_SIZE_FAST == 1
-  typedef real realVF;
-#elif VEC_SIZE_FAST == 2
-  typedef real2 realVF;
-#elif VEC_SIZE_FAST == 4
-  typedef real4 realVF;
-#elif VEC_SIZE_FAST == 8
-  typedef real8 realVF;
-#elif VEC_SIZE_FAST == 16
-  typedef real16 realVF;
-#endif
+#define VEC_SIZE 4
 
 // =================================================================================================
 
@@ -36,9 +24,15 @@ void XgemvColFast(const int m, const int n,
                __global real* ygm, const int y_offset, const int y_inc,
                const int do_conjugate, const int parameter,
                const int kl, const int ku){
- 
-  const realVF *agm_v = (realVF*)agm;
-  realVF *ygm_v = (realVF*)ygm;
+
+#if VEC_SIZE == 1
+  typedef real realV;
+#elif VEC_SIZE == 4
+  typedef real4 realV;
+#endif
+
+  const realV *agm_v = (realV*)agm;
+  realV *ygm_v = (realV*)ygm;
 
   const int WGSX = get_local_size(0);
   const int WGSY = get_local_size(1);
@@ -49,22 +43,22 @@ void XgemvColFast(const int m, const int n,
   const int lidY = get_local_id(1);
 
   const int lid = lidX * WGSY + lidY;
-  const int work_m_upper = (gidX + 1) * VEC_SIZE_FAST;
+  const int work_m_upper = (gidX + 1) * VEC_SIZE;
 
   // Local memory for the vector X
-  __local real xlm[WPL_FAST];
+  __local real xlm[WPL];
 
   // Initializes the accumulation registers
   #pragma promote_to_registers
-  real acc2[VEC_SIZE_FAST];
+  real acc2[VEC_SIZE];
   #pragma unroll
-  for(int i = 0; i < VEC_SIZE_FAST; i++){
+  for(int i = 0; i < VEC_SIZE; i++){
     SetToZero(acc2[i]);
   }
 
   // Loops over WPL sized portions of the work
-  for (int kblock = 0; kblock < n; kblock += WPL_FAST){
-    const int real_WPL = (kblock + WPL_FAST > n) ? (n - kblock) : WPL_FAST;
+  for (int kblock = 0; kblock < n; kblock += WPL){
+    const int real_WPL = (kblock + WPL > n) ? (n - kblock) : WPL;
 
     // Loads the vector X into local memory
     for (int i = lid; i < real_WPL; i += WGSX * WGSY) {
@@ -79,11 +73,11 @@ void XgemvColFast(const int m, const int n,
       for (int kwp = lidY; kwp < real_WPL; kwp += WGSY) {
         // The multiply-add function (not rotated)
         const int k = kblock + kwp;
-        realVF avec = agm_v[(a_ld / VEC_SIZE_FAST) * k + gidX + (a_offset / VEC_SIZE_FAST)];
+        realV avec = agm_v[(a_ld / VEC_SIZE) * k + gidX + (a_offset / VEC_SIZE)];
 
-        #if VEC_SIZE_FAST == 1
+        #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
-        #elif VEC_SIZE_FAST == 4
+        #elif VEC_SIZE == 4
           MultiplyAdd(acc2[0], xlm[kwp], avec.x);
           MultiplyAdd(acc2[1], xlm[kwp], avec.y);
           MultiplyAdd(acc2[2], xlm[kwp], avec.z);
@@ -93,11 +87,11 @@ void XgemvColFast(const int m, const int n,
     }
   }
 
-  __local realVF lm[WGSMAXFAST];
+  __local realV lm[WGSMAX];
 
-  #if VEC_SIZE_FAST == 1
+  #if VEC_SIZE == 1
     lm[WGSX * lidY + lidX] = acc2[0];
-  #elif VEC_SIZE_FAST == 4
+  #elif VEC_SIZE == 4
     lm[WGSX * lidY + lidX].x = acc2[0];
     lm[WGSX * lidY + lidX].y = acc2[1];
     lm[WGSX * lidY + lidX].z = acc2[2];
@@ -140,7 +134,13 @@ __kernel void XgemvRowFast(const int m, const int n,
                 const int do_conjugate, const int parameter,
                 const int kl, const int ku){
 
-  __local realVF local_x[WPL_FAST / VEC_SIZE_FAST];
+#if VEC_SIZE == 1
+  typedef real realV;
+#elif VEC_SIZE == 4
+  typedef real4 realV;
+#endif
+
+  __local realV local_x[WPL / VEC_SIZE];
 
   const int WGSX = get_local_size(0);
   const int WGSY = get_local_size(1);
@@ -154,49 +154,53 @@ __kernel void XgemvRowFast(const int m, const int n,
   const int cur_m = group_id * WGSY + lid_y;
 
   #pragma promote_to_registers
-  realVF acc;
-  SetToZeroV(acc);
+  realV acc;
+  #if VEC_SIZE == 1
+    SetToZero(acc);
+  #elif VEC_SIZE == 4
+    SetToZeroV(acc);
+  #endif
   #pragma promote_to_registers
   real acc_remain;
   SetToZero(acc_remain);
-  realVF* agm_v = (realVF*)agm;
-  realVF* xgm_v = (realVF*)xgm;
-  realVF* ygm_v = (realVF*)ygm;
+  realV* agm_v = (realV*)agm;
+  realV* xgm_v = (realV*)xgm;
+  realV* ygm_v = (realV*)ygm;
 
   int block_n = 0, cur_n = 0;
   int i = 0;
 
   // 4006 float
-  const int num_blocks = (n + WPL_FAST - 1) / WPL_FAST;
-  const int last_block_len = n - (num_blocks - 1) * WPL_FAST;
+  const int num_blocks = (n + WPL - 1) / WPL;
+  const int last_block_len = n - (num_blocks - 1) * WPL;
 
   for (block_n = 0; block_n < num_blocks; block_n += 1) {
     // load glocal vector x to local_x.
     // number of scalars.
-    const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL_FAST;
+    const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL;
       // 最后一个不足vec_size的,没有load进来.
-      for (i = lid; i < REAL_WPL/VEC_SIZE_FAST; i += WGSX * WGSY) {
-        local_x[i] = xgm_v[(block_n * WPL_FAST / VEC_SIZE_FAST + i) * x_inc + x_offset];
+      for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
+        local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i) * x_inc + x_offset];
       }
     // Synchronizes all threads in a workgroup
     barrier(CLK_LOCAL_MEM_FENCE);
   
     if (cur_m < m) {
-      const int begin_n = block_n * WPL_FAST / VEC_SIZE_FAST;
-      const int tile_loops = REAL_WPL/VEC_SIZE_FAST;
+      const int begin_n = block_n * WPL / VEC_SIZE;
+      const int tile_loops = REAL_WPL/VEC_SIZE;
       for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
         #if VEC_SIZE == 1
-          MultiplyAdd(acc, agm_v[cur_m * n / VEC_SIZE_FAST + (begin_n + cur_n) + (a_offset / VEC_SIZE_FAST)], local_x[cur_n]);
+          MultiplyAdd(acc, agm_v[cur_m * a_ld / VEC_SIZE + (begin_n + cur_n) + (a_offset / VEC_SIZE)], local_x[cur_n]);
         #elif VEC_SIZE == 4
-          MultiplyAddV(acc, agm_v[cur_m * n / VEC_SIZE_FAST + (begin_n + cur_n) + (a_offset / VEC_SIZE_FAST)], local_x[cur_n]);
+          MultiplyAddV(acc, agm_v[cur_m * a_ld / VEC_SIZE + (begin_n + cur_n) + (a_offset / VEC_SIZE)], local_x[cur_n]);
         #endif
       }
 
-#if VEC_SIZE_FAST == 4
+#if VEC_SIZE == 4
       // deal with remain.
       if (block_n == num_blocks - 1) {
-        cur_n = begin_n * VEC_SIZE_FAST + REAL_WPL / VEC_SIZE_FAST * VEC_SIZE_FAST + lid_x;
+        cur_n = begin_n * VEC_SIZE + REAL_WPL / VEC_SIZE * VEC_SIZE + lid_x;
         for (; cur_n < n; cur_n += WGSX) {
           MultiplyAdd(acc_remain, agm[cur_m * a_ld + (cur_n) + a_offset], xgm[cur_n]);
         }
@@ -206,12 +210,12 @@ __kernel void XgemvRowFast(const int m, const int n,
     barrier(CLK_LOCAL_MEM_FENCE);
   }
 
-  __local real lm[WGSMAXFAST];
+  __local real lm[WGSMAX];
   
   // [WGSY][WGSX] reduction to [WGSY].
-#if VEC_SIZE_FAST == 1
+#if VEC_SIZE == 1
   lm[WGSX * lid_y + lid_x] = acc;
-#elif VEC_SIZE_FAST == 4
+#elif VEC_SIZE == 4
   Add(acc_remain, acc_remain, acc.x);
   Add(acc_remain, acc_remain, acc.y);
   Add(acc_remain, acc_remain, acc.z);
@@ -235,6 +239,12 @@ __kernel void XgemvRowFast(const int m, const int n,
     }
   }
 }
+
+// =================================================================================================
+
+#undef WGSMAX
+#undef WPL
+#undef VEC_SIZE
 
 // Remove this line to enable syntax highlighting
 )"

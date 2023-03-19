@@ -11,18 +11,6 @@ R"(
 
 #define VEC_SIZE 1
 
-#if VEC_SIZE == 1
-  typedef real realV;
-#elif VEC_SIZE == 2
-  typedef real2 realV;
-#elif VEC_SIZE == 4
-  typedef real4 realV;
-#elif VEC_SIZE == 8
-  typedef real8 realV;
-#elif VEC_SIZE == 16
-  typedef real16 realV;
-#endif
-
 // =================================================================================================
 
 // General version of kernel that support arbitary input m & n
@@ -36,6 +24,12 @@ void XgemvCol(const int m, const int n,
                __global real* ygm, const int y_offset, const int y_inc,
                const int do_conjugate, const int parameter,
                const int kl, const int ku){
+
+#if VEC_SIZE == 1
+  typedef real realV;
+#elif VEC_SIZE == 4
+  typedef real4 realV;
+#endif
 
   const realV *agm_v = (realV*)agm;
   realV *ygm_v = (realV*)ygm;
@@ -140,6 +134,12 @@ __kernel void XgemvRow(const int m, const int n,
                 const int do_conjugate, const int parameter,
                 const int kl, const int ku){
 
+#if VEC_SIZE == 1
+  typedef real realV;
+#elif VEC_SIZE == 4
+  typedef real4 realV;
+#endif
+
   __local realV local_x[WPL / VEC_SIZE];
 
   const int WGSX = get_local_size(0);
@@ -155,7 +155,11 @@ __kernel void XgemvRow(const int m, const int n,
 
   #pragma promote_to_registers
   realV acc;
-  SetToZero(acc);
+  #if VEC_SIZE == 1
+    SetToZero(acc);
+  #elif VEC_SIZE == 4
+    SetToZeroV(acc);
+  #endif
   #pragma promote_to_registers
   real acc_remain;
   SetToZero(acc_remain);
@@ -235,6 +239,12 @@ __kernel void XgemvRow(const int m, const int n,
     }
   }
 }
+
+// =================================================================================================
+
+#undef WGSMAX
+#undef WPL
+#undef VEC_SIZE
 
 // Remove this line to enable syntax highlighting
 )"
