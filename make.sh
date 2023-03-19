@@ -1,10 +1,29 @@
 #!/usr/bin/env bash
 set -e
 
-if [ -d "build" ]; then
-    rm -rf build
+RECOMPILE=false
+BUILD_DIR=build
+
+while getopts 'vr' flag;
+do
+    case "${flag}" in
+	v)
+		set -x
+		;;
+	r)
+		RECOMPILE=true
+		;;
+    esac
+done
+
+if [[ "$RECOMPILE" = true ]]; then
+    if [ -d "$BUILD_DIR" ]; then
+        rm -rf $BUILD_DIR
+    fi
+    mkdir $BUILD_DIR && cd $BUILD_DIR
+    cmake -DCMAKE_BUILD_TYPE=Release -DTESTS=ON -DCLIENTS=ON -DTUNERS=ON ..
+else
+    cd $BUILD_DIR
 fi
 
-mkdir build && cd build
-cmake -DCMAKE_BUILD_TYPE=Release -DCLIENTS=ON -DTUNERS=ON ..
 make -j2
