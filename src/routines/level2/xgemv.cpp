@@ -99,10 +99,10 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
   TestVectorY(m_real, y_buffer, y_offset, y_inc);
 
   // Determines whether or not the fast-version can be used
-  fast_kernel = fast_kernel && (a_offset == 0) && (a_rotated == 0) && (a_conjugate == 0) &&
-                IsMultiple(m, 4);
-  fast_kernel_rot = fast_kernel_rot && (a_offset == 0) && (a_rotated == 1) && (a_conjugate == 0) &&
-                    IsMultiple(n, 4);
+  fast_kernel = fast_kernel && (y_inc == 0) && (y_offset == 0) && (a_offset == 0) && (a_rotated == 0) && (a_conjugate == 0) &&
+                IsMultiple(a_ld, 4);
+  fast_kernel_rot = fast_kernel_rot && (x_inc == 0) && (x_offset == 0) && (a_offset == 0) && (a_rotated == 1) && (a_conjugate == 0) &&
+                    IsMultiple(a_ld, 4);
 
   // If possible, run the fast-version (rotated or non-rotated) of the kernel
   std::string kernel_name;
@@ -120,12 +120,12 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
     }
 
     // Choose size
-    if (m <= 256)       { WGSX = 4; WGSY = 64;}
-    else if(m <= 1024)  { WGSX = 16; WGSY = 16;}
-    else if(m <= 4096)  { WGSX = 32; WGSY = 4;}
-    else                { WGSX = 32; WGSY = 1;}
+    if (m_real <= 256)       { WGSX = 4;  WGSY = 64;}
+    else if(m_real <= 1024)  { WGSX = 16; WGSY = 16;}
+    else if(m_real <= 4096)  { WGSX = 32; WGSY = 4; }
+    else                     { WGSX = 32; WGSY = 1; }
 
-    global = std::vector<size_t>{ceilDiv(m, VEC_SIZE * WGSX) * WGSX, WGSY};
+    global = std::vector<size_t>{ceilDiv(m_real, VEC_SIZE * WGSX) * WGSX, WGSY};
     local = std::vector<size_t>{WGSX, WGSY};
   }
   if (a_rotated == 1) {
@@ -138,11 +138,11 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
     }
 
     WGSX = 0; WGSY = 0;
-    if(m <= 256)        { WGSX = 16; WGSY = 16; }
-    else if(m <= 4096)  { WGSX = 32; WGSY = 16; }
-    else                { WGSX = 64; WGSY = 16;}
+    if(m_real <= 256)        { WGSX = 16; WGSY = 16; }
+    else if(m_real <= 4096)  { WGSX = 32; WGSY = 16; }
+    else                     { WGSX = 64; WGSY = 16; }
 
-    global = std::vector<size_t>{WGSX, ceilDiv(m, WGSY) * WGSY};
+    global = std::vector<size_t>{WGSX, ceilDiv(m_real, WGSY) * WGSY};
     local = std::vector<size_t>{WGSX, WGSY};
   }
 

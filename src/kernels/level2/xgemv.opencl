@@ -7,8 +7,6 @@ R"(
 // local memory: 32KB, 8192 floats.
 #define WPL 256 // work per loop
 
-#define USE_LOCAL_MEM_X
-
 // =================================================================================================
 
 #define VEC_SIZE 1
@@ -54,16 +52,14 @@ void XgemvCol(const int m, const int n,
   const int work_m_upper = (gidX + 1) * VEC_SIZE;
 
   // Local memory for the vector X
-  #ifdef USE_LOCAL_MEM_X
-    __local real xlm[WPL];
-  #endif
+  __local real xlm[WPL];
 
   // Initializes the accumulation registers
   #pragma promote_to_registers
   real acc2[VEC_SIZE];
   #pragma unroll
   for(int i = 0; i < VEC_SIZE; i++){
-    acc2[i] = ZERO;
+    SetToZero(acc2[i]);
   }
 
   // Loops over WPL sized portions of the work
@@ -71,11 +67,9 @@ void XgemvCol(const int m, const int n,
     const int real_WPL = (kblock + WPL > n) ? (n - kblock) : WPL;
 
     // Loads the vector X into local memory
-    #ifdef USE_LOCAL_MEM_X
-      for (int i = lid; i < real_WPL; i += WGSX * WGSY) {
-        xlm[i] = xgm[kblock + i];
-      }
-    #endif
+    for (int i = lid; i < real_WPL; i += WGSX * WGSY) {
+      xlm[i] = xgm[(kblock + i) * x_inc + x_offset];
+    }
 
     // Synchronizes all threads in a workgroup
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -85,26 +79,15 @@ void XgemvCol(const int m, const int n,
       for (int kwp = lidY; kwp < real_WPL; kwp += WGSY) {
         // The multiply-add function (not rotated)
         const int k = kblock + kwp;
-        realV avec = agm_v[(a_ld / VEC_SIZE) * k + gidX];
+        realV avec = agm_v[(a_ld / VEC_SIZE) * k + gidX + (a_offset / VEC_SIZE)];
 
-        #ifdef USE_LOCAL_MEM_X
-          #if VEC_SIZE == 1
-            MultiplyAdd(acc2[0], xlm[kwp], avec);
-          #elif VEC_SIZE == 4
-            MultiplyAdd(acc2[0], xlm[kwp], avec.x);
-            MultiplyAdd(acc2[1], xlm[kwp], avec.y);
-            MultiplyAdd(acc2[2], xlm[kwp], avec.z);
-            MultiplyAdd(acc2[3], xlm[kwp], avec.w);
-          #endif
-        #else
-          #if VEC_SIZE == 1
-            MultiplyAdd(acc2[0], xgm[k], avec);
-          #elif VEC_SIZE == 4
-            MultiplyAdd(acc2[0], xgm[k], avec.x);
-            MultiplyAdd(acc2[1], xgm[k], avec.y);
-            MultiplyAdd(acc2[2], xgm[k], avec.z);
-            MultiplyAdd(acc2[3], xgm[k], avec.w);
-          #endif
+        #if VEC_SIZE == 1
+          MultiplyAdd(acc2[0], xlm[kwp], avec);
+        #elif VEC_SIZE == 4
+          MultiplyAdd(acc2[0], xlm[kwp], avec.x);
+          MultiplyAdd(acc2[1], xlm[kwp], avec.y);
+          MultiplyAdd(acc2[2], xlm[kwp], avec.z);
+          MultiplyAdd(acc2[3], xlm[kwp], avec.w);
         #endif
       }
     }
@@ -126,14 +109,21 @@ void XgemvCol(const int m, const int n,
   if(work_m_upper <= m){
     for (int s = WGSY / 2; s > 0; s >>= 1) {
       if (lidY < s) {
-        Add(lm[WGSX * lidY + lidX], lm[WGSX * lidY + lidX], lm[WGSX * (lidY + s) + lidX]);
+        #if VEC_SIZE == 1
+          Add(lm[WGSX * lidY + lidX], lm[WGSX * lidY + lidX], lm[WGSX * (lidY + s) + lidX]);
+        #elif VEC_SIZE == 4
+          AddV(lm[WGSX * lidY + lidX], lm[WGSX * lidY + lidX], lm[WGSX * (lidY + s) + lidX]);
+        #endif
       }
       barrier(CLK_LOCAL_MEM_FENCE);
     }
     if(lidY == 0){
       int idx = gidX * y_inc + y_offset;
-      realV yval = ygm_v[idx];
-      ygm_v[idx] = alpha * lm[lidX] + beta * yval;
+      #if VEC_SIZE == 1
+        AXPBY(ygm_v[idx], alpha, lm[lidX], beta, ygm_v[idx]);
+      #elif VEC_SIZE == 4
+        AXPBYV(ygm_v[idx], alpha, lm[lidX], beta, ygm_v[idx]);
+      #endif
     }
   }
   barrier(CLK_LOCAL_MEM_FENCE);
@@ -149,7 +139,6 @@ __kernel void XgemvRow(const int m, const int n,
                 __global real* ygm, const int y_offset, const int y_inc,
                 const int do_conjugate, const int parameter,
                 const int kl, const int ku){
-  // row major
 
   __local realV local_x[WPL / VEC_SIZE];
 
@@ -166,9 +155,10 @@ __kernel void XgemvRow(const int m, const int n,
 
   #pragma promote_to_registers
   realV acc;
-  acc = 0;
+  SetToZero(acc);
   #pragma promote_to_registers
-  real acc_remain = 0.0;
+  real acc_remain;
+  SetToZero(acc_remain);
   realV* agm_v = (realV*)agm;
   realV* xgm_v = (realV*)xgm;
   realV* ygm_v = (realV*)ygm;
@@ -186,7 +176,7 @@ __kernel void XgemvRow(const int m, const int n,
     const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL;
       // 最后一个不足vec_size的,没有load进来.
       for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
-        local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i)];
+        local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i) * x_inc + x_offset];
       }
     // Synchronizes all threads in a workgroup
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -196,7 +186,11 @@ __kernel void XgemvRow(const int m, const int n,
       const int tile_loops = REAL_WPL/VEC_SIZE;
       for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
-        acc += agm_v[cur_m * n / VEC_SIZE + (begin_n + cur_n)] * local_x[cur_n];
+        #if VEC_SIZE == 1
+          MultiplyAdd(acc, agm_v[cur_m * a_ld / VEC_SIZE + (begin_n + cur_n) + (a_offset / VEC_SIZE)], local_x[cur_n]);
+        #elif VEC_SIZE == 4
+          MultiplyAddV(acc, agm_v[cur_m * a_ld / VEC_SIZE + (begin_n + cur_n) + (a_offset / VEC_SIZE)], local_x[cur_n]);
+        #endif
       }
 
 #if VEC_SIZE == 4
@@ -204,7 +198,7 @@ __kernel void XgemvRow(const int m, const int n,
       if (block_n == num_blocks - 1) {
         cur_n = begin_n * VEC_SIZE + REAL_WPL / VEC_SIZE * VEC_SIZE + lid_x;
         for (; cur_n < n; cur_n += WGSX) {
-          acc_remain += agm[cur_m * n + (cur_n)] * xgm[cur_n];
+          MultiplyAdd(acc_remain, agm[cur_m * a_ld + (cur_n) + a_offset], xgm[cur_n]);
         }
       }
 #endif
@@ -218,14 +212,18 @@ __kernel void XgemvRow(const int m, const int n,
 #if VEC_SIZE == 1
   lm[WGSX * lid_y + lid_x] = acc;
 #elif VEC_SIZE == 4
-  lm[WGSX * lid_y + lid_x] = acc.x + acc.y + acc.z + acc.w + acc_remain;
+  Add(acc_remain, acc_remain, acc.x);
+  Add(acc_remain, acc_remain, acc.y);
+  Add(acc_remain, acc_remain, acc.z);
+  Add(acc_remain, acc_remain, acc.w);
+  lm[WGSX * lid_y + lid_x] = acc_remain;
 #endif
   barrier(CLK_LOCAL_MEM_FENCE);
 
   // warp level reduction.
   for (int s = WGSX / 2; s > 0; s = s >> 1) {
     if (lid_x < s) {
-      lm[WGSX * lid_y + lid_x] = lm[WGSX * lid_y + lid_x] + lm[WGSX * lid_y + lid_x + s];
+      Add(lm[WGSX * lid_y + lid_x], lm[WGSX * lid_y + lid_x], lm[WGSX * lid_y + lid_x + s]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
   }
@@ -233,7 +231,7 @@ __kernel void XgemvRow(const int m, const int n,
   // ygm is not colaleced access.
   if (cur_m < m) {
     if (lid_x == 0) {
-      ygm[cur_m] = arg_alpha * lm[WGSX * lid_y] + arg_beta * ygm[cur_m]; 
+      AXPBY(ygm[(cur_m) * y_inc + y_offset], arg_alpha, lm[WGSX * lid_y], arg_beta, ygm[(cur_m) * y_inc + y_offset]);
     }
   }
 }
