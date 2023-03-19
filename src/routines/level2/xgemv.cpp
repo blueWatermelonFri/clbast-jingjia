@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#define ceilDiv(a, b) (((a) + (b) - 1) / (b))
+
 namespace clblast {
 // =================================================================================================
 
@@ -98,28 +100,50 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
 
   // Determines whether or not the fast-version can be used
   fast_kernel = fast_kernel && (a_offset == 0) && (a_rotated == 0) && (a_conjugate == 0) &&
-                IsMultiple(m, db_["WGS2"]*db_["WPT2"]) &&
-                IsMultiple(n, db_["WGS2"]) &&
-                IsMultiple(a_ld, db_["VW2"]);
+                IsMultiple(m, 4);
   fast_kernel_rot = fast_kernel_rot && (a_offset == 0) && (a_rotated == 1) && (a_conjugate == 0) &&
-                    IsMultiple(m, db_["WGS3"]*db_["WPT3"]) &&
-                    IsMultiple(n, db_["WGS3"]) &&
-                    IsMultiple(a_ld, db_["VW3"]);
+                    IsMultiple(n, 4);
 
   // If possible, run the fast-version (rotated or non-rotated) of the kernel
-  auto kernel_name = std::string{"Xgemv"};
-  const auto m_ceiled = Ceil(m_real, db_["WGS1"]*db_["WPT1"]);
-  auto global_size = m_ceiled / db_["WPT1"];
-  auto local_size = db_["WGS1"];
-  if (fast_kernel) {
-    kernel_name = "XgemvFast";
-    global_size = m_real / db_["WPT2"];
-    local_size = db_["WGS2"];
+  std::string kernel_name;
+  std::vector<size_t> global, local;
+  if (a_rotated == 0){
+    size_t WGSX = 0,  WGSY = 0, VEC_SIZE = 1;
+
+    // Choose kernel
+    if (fast_kernel) {
+        VEC_SIZE = 4;
+        kernel_name = "XgemvColFast";
+    }
+    else {
+        kernel_name = "XgemvCol"; // TODO: profiling non fast version
+    }
+
+    // Choose size
+    if (m <= 256)       { WGSX = 4; WGSY = 64;}
+    else if(m <= 1024)  { WGSX = 16; WGSY = 16;}
+    else if(m <= 4096)  { WGSX = 32; WGSY = 4;}
+    else                { WGSX = 32; WGSY = 1;}
+
+    global = std::vector<size_t>{ceilDiv(m, VEC_SIZE * WGSX) * WGSX, WGSY};
+    local = std::vector<size_t>{WGSX, WGSY};
   }
-  if (fast_kernel_rot) {
-    kernel_name = "XgemvFastRot";
-    global_size = m_real;
-    local_size = db_["WGS3"];
+  if (a_rotated == 1) {
+    size_t WGSX = 0,  WGSY = 0;
+    if (fast_kernel_rot) {
+        kernel_name = "XgemvRowFast";
+    }
+    else{
+        kernel_name = "XgemvRow";
+    }
+
+    WGSX = 0; WGSY = 0;
+    if(m <= 256)        { WGSX = 16; WGSY = 16; }
+    else if(m <= 4096)  { WGSX = 32; WGSY = 16; }
+    else                { WGSX = 64; WGSY = 16;}
+
+    global = std::vector<size_t>{WGSX, ceilDiv(m, WGSY) * WGSY};
+    local = std::vector<size_t>{WGSX, WGSY};
   }
 
   // Retrieves the Xgemv kernel from the compiled binary
@@ -146,8 +170,6 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
   kernel.SetArgument(17, static_cast<int>(ku)); // only used for banded matrices
 
   // Launches the kernel
-  auto global = std::vector<size_t>{global_size};
-  auto local = std::vector<size_t>{local_size};
   RunKernel(kernel, queue_, device_, global, local, event_);
 }
 

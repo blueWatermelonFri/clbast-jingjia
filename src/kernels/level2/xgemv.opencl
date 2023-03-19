@@ -1,321 +1,242 @@
-
-// =================================================================================================
-// This file is part of the CLBlast project. The project is licensed under Apache Version 2.0. This
-// project loosely follows the Google C++ styleguide and uses a tab-size of two spaces and a max-
-// width of 100 characters per line.
-//
-// Author(s):
-//   Cedric Nugteren <www.cedricnugteren.nl>
-//
-// This file contains the Xgemv kernel (generic version) for matrix-vector multiplication.
-//
-// =================================================================================================
-
-// Enables loading of this file using the C++ pre-processor's #include (C++11 standard raw string
-// literal). Comment-out this line for syntax-highlighting when developing.
+// Remove this line to enable syntax highlighting
 R"(
 
-// =================================================================================================
+// Variable for testing
+#define WGSMAX 1024
 
-// Parameters set by the tuner or by the database. Here they are given a basic default value in case
-// this kernel file is used outside of the CLBlast library.
+// local memory: 32KB, 8192 floats.
+#define WPL 256 // work per loop
 
-// 1: For the full version of the kernel
-#ifndef WGS1
-  #define WGS1 64     // The local work-group size
-#endif
-#ifndef WPT1
-  #define WPT1 1      // The amount of work-per-thread
-#endif
-#ifndef UNROLL1
-  #define UNROLL1 32  // Unroll factor (must be a divider of WGS1)
-#endif
-
-// 2 and 3: For the fast versions, see 'xgemv_fast.opencl'
+#define USE_LOCAL_MEM_X
 
 // =================================================================================================
 
-// Defines how to load the input matrix in the non-vectorized case
-INLINE_FUNC real LoadMatrixA(const __global real* restrict agm, const int x, const int y,
-                             const int a_ld, const int a_offset, const int parameter,
-                             const int kl, const int ku) {
-  real result;
+#define VEC_SIZE 1
 
-  // For banded matrices
-  #if defined(ROUTINE_GBMV)
-    const int k = ku - y;
-    if (x >= y-ku && x < y+kl+1) { result = agm[a_ld*y + k + x + a_offset]; }
-    else { SetToZero(result); }
-
-  // For symmetric/hermitian matrices
-  #elif defined(ROUTINE_HEMV) || defined(ROUTINE_SYMV)
-    if ((parameter == 0 && y <= x) || (parameter == 1 && x <= y)) {
-      result = agm[a_ld*y + x + a_offset];
-      #if defined(ROUTINE_HEMV)
-        if (x == y) { result.y = ZERO; }
-      #endif
-    }
-    else {
-      result = agm[a_ld*x + y + a_offset];
-      #if defined(ROUTINE_HEMV)
-        COMPLEX_CONJUGATE(result);
-      #endif
-    }
-
-  // For triangular matrices
-  #elif defined(ROUTINE_TRMV)
-    if (((parameter == 0 || parameter == 2) && y <= x) ||
-        ((parameter == 1 || parameter == 3) && x <= y)) {
-      result = agm[a_ld*y + x + a_offset];
-      if (parameter >= 2 && y == x) {
-        SetToOne(result);
-      }
-    }
-    else {
-      SetToZero(result);
-    }
-
-  // For symmetric/hermitian banded matrices
-  #elif defined(ROUTINE_HBMV) || defined(ROUTINE_SBMV)
-    if (parameter == 1) {
-      if (x <= y) {
-        const int m = kl - y;
-        if (x >= y-kl && x <= y) { result = agm[a_ld*y + m + x + a_offset]; }
-        else { SetToZero(result); }
-        #if defined(ROUTINE_HBMV)
-          if (x == y) { result.y = ZERO; }
-        #endif
-      }
-      else {
-        const int m = kl - x;
-        if (y >= x-kl && y <= x) { result = agm[a_ld*x + m + y + a_offset]; }
-        else { SetToZero(result); }
-        #if defined(ROUTINE_HBMV)
-          COMPLEX_CONJUGATE(result);
-        #endif
-      }
-    }
-    else {
-      if (x >= y) {
-        const int m = -y;
-        if (x >= y && x < y+kl+1) { result = agm[a_ld*y + m + x + a_offset]; }
-        else { SetToZero(result); }
-        #if defined(ROUTINE_HBMV)
-          if (x == y) { result.y = ZERO; }
-        #endif
-      }
-      else {
-        const int m = -x;
-        if (y >= x && y < x+kl+1) { result = agm[a_ld*x + m + y + a_offset]; }
-        else { SetToZero(result); }
-        #if defined(ROUTINE_HBMV)
-          COMPLEX_CONJUGATE(result);
-        #endif
-      }
-    }
-
-  // For triangular banded matrices
-  #elif defined(ROUTINE_TBMV)
-    if (parameter == 1 || parameter == 3) {
-      if (x <= y) {
-        const int m = kl - y;
-        if (x >= y-kl && x <= y) { result = agm[a_ld*y + m + x + a_offset]; }
-        else { SetToZero(result); }
-        if (parameter >= 2 && y == x) {
-          SetToOne(result);
-        }
-      }
-      else {
-        SetToZero(result);
-      }
-    }
-    else {
-      if (x >= y) {
-        const int m = -y;
-        if (x >= y && x < y+kl+1) { result = agm[a_ld*y + m + x + a_offset]; }
-        else { SetToZero(result); }
-        if (parameter >= 2 && y == x) {
-          SetToOne(result);
-        }
-      }
-      else {
-        SetToZero(result);
-      }
-    }
-
-  // For symmetric/hermitian packed matrices
-  #elif defined(ROUTINE_HPMV) || defined(ROUTINE_SPMV)
-    if (parameter == 1) {
-      if (x <= y) {
-        result = agm[((y+1)*y)/2 + x + a_offset];
-        #if defined(ROUTINE_HPMV)
-          if (x == y) { result.y = ZERO; }
-        #endif
-      }
-      else {
-        result = agm[((x+1)*x)/2 + y + a_offset];
-        #if defined(ROUTINE_HPMV)
-          COMPLEX_CONJUGATE(result);
-        #endif
-      }
-    }
-    else {
-      if (x >= y) {
-        result = agm[((2*a_ld-(y+1))*y)/2 + x + a_offset];
-        #if defined(ROUTINE_HPMV)
-          if (x == y) { result.y = ZERO; }
-        #endif
-      }
-      else {
-        result = agm[((2*a_ld-(x+1))*x)/2 + y + a_offset];
-        #if defined(ROUTINE_HPMV)
-          COMPLEX_CONJUGATE(result);
-        #endif
-      }
-    }
-
-  // For triangular packed matrices
-  #elif defined(ROUTINE_TPMV)
-    if (parameter == 1 || parameter == 3) {
-      if (x <= y) {
-        result = agm[((y+1)*y)/2 + x + a_offset];
-        if (parameter >= 2 && y == x) {
-          SetToOne(result);
-        }
-      }
-      else {
-        SetToZero(result);
-      }
-    }
-    else {
-      if (x >= y) {
-        result = agm[((2*a_ld-(y+1))*y)/2 + x + a_offset];
-        if (parameter >= 2 && y == x) {
-          SetToOne(result);
-        }
-      }
-      else {
-        SetToZero(result);
-      }
-    }
-
-  // For general matrices
-  #else
-    result = agm[a_ld*y + x + a_offset];
-  #endif
-
-  return result;
-}
+#if VEC_SIZE == 1
+  typedef real realV;
+#elif VEC_SIZE == 2
+  typedef real2 realV;
+#elif VEC_SIZE == 4
+  typedef real4 realV;
+#elif VEC_SIZE == 8
+  typedef real8 realV;
+#elif VEC_SIZE == 16
+  typedef real16 realV;
+#endif
 
 // =================================================================================================
 
-// Full version of the kernel
-__kernel __attribute__((reqd_work_group_size(WGS1, 1, 1)))
-void Xgemv(const int m, const int n,
-                    const real_arg arg_alpha,
-                    const real_arg arg_beta,
-                    const int a_rotated,
-                    const __global real* restrict agm, const int a_offset, const int a_ld,
-                    const __global real* restrict xgm, const int x_offset, const int x_inc,
-                    __global real* ygm, const int y_offset, const int y_inc,
-                    const int do_conjugate, const int parameter,
-                    const int kl, const int ku) {
-  const real alpha = GetRealArg(arg_alpha);
-  const real beta = GetRealArg(arg_beta);
+// General version of kernel that support arbitary input m & n
+__kernel
+void XgemvCol(const int m, const int n,
+               const real alpha,
+               const real beta,
+               const int a_rotated,
+               const __global real* restrict agm, const int a_offset, const int a_ld,
+               const __global real* restrict xgm, const int x_offset, const int x_inc,
+               __global real* ygm, const int y_offset, const int y_inc,
+               const int do_conjugate, const int parameter,
+               const int kl, const int ku){
+
+  const realV *agm_v = (realV*)agm;
+  realV *ygm_v = (realV*)ygm;
+
+  const int WGSX = get_local_size(0);
+  const int WGSY = get_local_size(1);
+
+  const int gidX = get_global_id(0);
+  const int lidX = get_local_id(0);
+
+  const int lidY = get_local_id(1);
+
+  const int lid = lidX * WGSY + lidY;
+  const int work_m_upper = (gidX + 1) * VEC_SIZE;
 
   // Local memory for the vector X
-  __local real xlm[WGS1];
+  #ifdef USE_LOCAL_MEM_X
+    __local real xlm[WPL];
+  #endif
 
-  // Initializes the accumulation register
+  // Initializes the accumulation registers
   #pragma promote_to_registers
-  real acc1[WPT1];
+  real acc2[VEC_SIZE];
   #pragma unroll
-  for (int _w = 0; _w < WPT1; _w += 1) {
-    SetToZero(acc1[_w]);
+  for(int i = 0; i < VEC_SIZE; i++){
+    acc2[i] = ZERO;
   }
 
-  // Divides the work in a main and tail section
-  const int n_tail = n % WGS1;
-  const int n_floor = n - n_tail;
-
-  // Loops over work-group sized portions of the work
-  for (int kwg=0; kwg<n_floor; kwg+=WGS1) {
+  // Loops over WPL sized portions of the work
+  for (int kblock = 0; kblock < n; kblock += WPL){
+    const int real_WPL = (kblock + WPL > n) ? (n - kblock) : WPL;
 
     // Loads the vector X into local memory
-    const int lid = get_local_id(0);
-    xlm[lid] = xgm[(kwg + lid)*x_inc + x_offset];
+    #ifdef USE_LOCAL_MEM_X
+      for (int i = lid; i < real_WPL; i += WGSX * WGSY) {
+        xlm[i] = xgm[kblock + i];
+      }
+    #endif
 
     // Synchronizes all threads in a workgroup
     barrier(CLK_LOCAL_MEM_FENCE);
 
-    // Loops over the work per thread, and checks whether in bounds
-    #pragma unroll
-    for (int _w = 0; _w < WPT1; _w += 1) {
-      const int gid = _w*get_global_size(0) + get_global_id(0);
-      if (gid < m) {
+    // Loops over WGSY sized portions of the work
+    if(work_m_upper <= m){
+      for (int kwp = lidY; kwp < real_WPL; kwp += WGSY) {
+        // The multiply-add function (not rotated)
+        const int k = kblock + kwp;
+        realV avec = agm_v[(a_ld / VEC_SIZE) * k + gidX];
 
-        // The multiply-add function for the main part (divisable by WGS1)
-        if (a_rotated == 0) { // Not rotated
-          for (int kloop=0; kloop<WGS1; kloop+=UNROLL1) {
-            #pragma unroll
-            for (int _kunroll = 0; _kunroll < UNROLL1; _kunroll += 1) {
-              const int k = kwg + kloop + _kunroll;
-              real value = LoadMatrixA(agm, gid, k, a_ld, a_offset, parameter, kl, ku);
-              if (do_conjugate == 1) { COMPLEX_CONJUGATE(value); }
-              MultiplyAdd(acc1[_w], xlm[kloop + _kunroll], value);
-            }
-          }
-        }
-        else { // Transposed
-          for (int kloop=0; kloop<WGS1; kloop+=UNROLL1) {
-            #pragma unroll
-            for (int _kunroll = 0; _kunroll < UNROLL1; _kunroll += 1) {
-              const int k = kwg + kloop + _kunroll;
-              real value = LoadMatrixA(agm, k, gid, a_ld, a_offset, parameter, kl, ku);
-              if (do_conjugate == 1) { COMPLEX_CONJUGATE(value); }
-              MultiplyAdd(acc1[_w], xlm[kloop + _kunroll], value);
-            }
-          }
-        }
+        #ifdef USE_LOCAL_MEM_X
+          #if VEC_SIZE == 1
+            MultiplyAdd(acc2[0], xlm[kwp], avec);
+          #elif VEC_SIZE == 4
+            MultiplyAdd(acc2[0], xlm[kwp], avec.x);
+            MultiplyAdd(acc2[1], xlm[kwp], avec.y);
+            MultiplyAdd(acc2[2], xlm[kwp], avec.z);
+            MultiplyAdd(acc2[3], xlm[kwp], avec.w);
+          #endif
+        #else
+          #if VEC_SIZE == 1
+            MultiplyAdd(acc2[0], xgm[k], avec);
+          #elif VEC_SIZE == 4
+            MultiplyAdd(acc2[0], xgm[k], avec.x);
+            MultiplyAdd(acc2[1], xgm[k], avec.y);
+            MultiplyAdd(acc2[2], xgm[k], avec.z);
+            MultiplyAdd(acc2[3], xgm[k], avec.w);
+          #endif
+        #endif
       }
     }
+  }
 
+  __local realV lm[WGSMAX];
+
+  #if VEC_SIZE == 1
+    lm[WGSX * lidY + lidX] = acc2[0];
+  #elif VEC_SIZE == 4
+    lm[WGSX * lidY + lidX].x = acc2[0];
+    lm[WGSX * lidY + lidX].y = acc2[1];
+    lm[WGSX * lidY + lidX].z = acc2[2];
+    lm[WGSX * lidY + lidX].w = acc2[3];
+  #endif
+  barrier(CLK_LOCAL_MEM_FENCE);
+
+  // Performs reduction in local memory
+  if(work_m_upper <= m){
+    for (int s = WGSY / 2; s > 0; s >>= 1) {
+      if (lidY < s) {
+        Add(lm[WGSX * lidY + lidX], lm[WGSX * lidY + lidX], lm[WGSX * (lidY + s) + lidX]);
+      }
+      barrier(CLK_LOCAL_MEM_FENCE);
+    }
+    if(lidY == 0){
+      int idx = gidX * y_inc + y_offset;
+      realV yval = ygm_v[idx];
+      ygm_v[idx] = alpha * lm[lidX] + beta * yval;
+    }
+  }
+  barrier(CLK_LOCAL_MEM_FENCE);
+}
+
+
+__kernel void XgemvRow(const int m, const int n,
+                const real arg_alpha,
+                const real arg_beta,
+                const int a_rotated,
+                const __global real* restrict agm, const int a_offset, const int a_ld,
+                const __global real* restrict xgm, const int x_offset, const int x_inc,
+                __global real* ygm, const int y_offset, const int y_inc,
+                const int do_conjugate, const int parameter,
+                const int kl, const int ku){
+  // row major
+
+  __local realV local_x[WPL / VEC_SIZE];
+
+  const int WGSX = get_local_size(0);
+  const int WGSY = get_local_size(1);
+
+  const int lid_x = get_local_id(0);
+  const int lid_y = get_local_id(1);
+  const int lid = lid_x + lid_y * WGSX;
+  const int group_id = get_group_id(1);
+  const int num_groups = get_num_groups(1);
+
+  const int cur_m = group_id * WGSY + lid_y;
+
+  #pragma promote_to_registers
+  realV acc;
+  acc = 0;
+  #pragma promote_to_registers
+  real acc_remain = 0.0;
+  realV* agm_v = (realV*)agm;
+  realV* xgm_v = (realV*)xgm;
+  realV* ygm_v = (realV*)ygm;
+
+  int block_n = 0, cur_n = 0;
+  int i = 0;
+
+  // 4006 float
+  const int num_blocks = (n + WPL - 1) / WPL;
+  const int last_block_len = n - (num_blocks - 1) * WPL;
+
+  for (block_n = 0; block_n < num_blocks; block_n += 1) {
+    // load glocal vector x to local_x.
+    // number of scalars.
+    const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL;
+      // 最后一个不足vec_size的,没有load进来.
+      for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
+        local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i)];
+      }
     // Synchronizes all threads in a workgroup
+    barrier(CLK_LOCAL_MEM_FENCE);
+  
+    if (cur_m < m) {
+      const int begin_n = block_n * WPL / VEC_SIZE;
+      const int tile_loops = REAL_WPL/VEC_SIZE;
+      for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
+        // Reading A matrix, row is cur_m; col is (block_n + cur_n);
+        acc += agm_v[cur_m * n / VEC_SIZE + (begin_n + cur_n)] * local_x[cur_n];
+      }
+
+#if VEC_SIZE == 4
+      // deal with remain.
+      if (block_n == num_blocks - 1) {
+        cur_n = begin_n * VEC_SIZE + REAL_WPL / VEC_SIZE * VEC_SIZE + lid_x;
+        for (; cur_n < n; cur_n += WGSX) {
+          acc_remain += agm[cur_m * n + (cur_n)] * xgm[cur_n];
+        }
+      }
+#endif
+    }
     barrier(CLK_LOCAL_MEM_FENCE);
   }
 
-  // Loops over the work per thread, and checks whether in bounds
-  #pragma unroll
-  for (int _w = 0; _w < WPT1; _w += 1) {
-    const int gid = _w*get_global_size(0) + get_global_id(0);
-    if (gid < m) {
+  __local real lm[WGSMAX];
+  
+  // [WGSY][WGSX] reduction to [WGSY].
+#if VEC_SIZE == 1
+  lm[WGSX * lid_y + lid_x] = acc;
+#elif VEC_SIZE == 4
+  lm[WGSX * lid_y + lid_x] = acc.x + acc.y + acc.z + acc.w + acc_remain;
+#endif
+  barrier(CLK_LOCAL_MEM_FENCE);
 
-      // The multiply-add function for the remainder part (not divisable by WGS1)
-      if (a_rotated == 0) { // Not rotated
-        for (int k=n_floor; k<n; ++k) {
-          real value = LoadMatrixA(agm, gid, k, a_ld, a_offset, parameter, kl, ku);
-          if (do_conjugate == 1) { COMPLEX_CONJUGATE(value); }
-          MultiplyAdd(acc1[_w], xgm[k*x_inc + x_offset], value);
-        }
-      }
-      else { // Transposed
-        for (int k=n_floor; k<n; ++k) {
-          real value = LoadMatrixA(agm, k, gid, a_ld, a_offset, parameter, kl, ku);
-          if (do_conjugate == 1) { COMPLEX_CONJUGATE(value); }
-          MultiplyAdd(acc1[_w], xgm[k*x_inc + x_offset], value);
-        }
-      }
+  // warp level reduction.
+  for (int s = WGSX / 2; s > 0; s = s >> 1) {
+    if (lid_x < s) {
+      lm[WGSX * lid_y + lid_x] = lm[WGSX * lid_y + lid_x] + lm[WGSX * lid_y + lid_x + s];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+  }
 
-      // Stores the final result
-      real yval = ygm[gid*y_inc + y_offset];
-      AXPBY(ygm[gid*y_inc + y_offset], alpha, acc1[_w], beta, yval);
+  // ygm is not colaleced access.
+  if (cur_m < m) {
+    if (lid_x == 0) {
+      ygm[cur_m] = arg_alpha * lm[WGSX * lid_y] + arg_beta * ygm[cur_m]; 
     }
   }
 }
 
-// =================================================================================================
-
-// End of the C++11 raw string literal
+// Remove this line to enable syntax highlighting
 )"
-
-// =================================================================================================
