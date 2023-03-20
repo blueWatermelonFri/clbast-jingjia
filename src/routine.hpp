@@ -63,13 +63,6 @@ class Routine {
                    const std::vector<std::string> &routines, const Precision precision,
                    const std::vector<database::DatabaseEntry> &userDatabase,
                    std::initializer_list<const char *> source);
-  explicit Routine(Queue &queue, EventPointer event, const std::string &name, int n,
-                   const std::vector<std::string> &routines, const Precision precision,
-                   const std::vector<database::DatabaseEntry> &userDatabase,
-                   std::initializer_list<const char *> source);
-  void GetXdotParamValues(const Precision &p, int n, std::vector<size_t>& res);
-  std::string GetXdotParamValuesStr(std::vector<size_t>& vec);
-  std::string GetXdotHeaderStr(std::vector<size_t>& vec);
 
   // List of kernel-routine look-ups
   static const std::vector<std::string> routines_axpy;
@@ -85,7 +78,6 @@ class Routine {
 
   // Initializes program_, fetching cached program or building one
   void InitProgram(std::initializer_list<const char *> source);
-  void InitProgramWithUserDefine(std::initializer_list<const char *> source, int n);
 
  protected:
 
