@@ -24,6 +24,7 @@ template <typename T>
 Xdot<T>::Xdot(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xdot"}, PrecisionValue<T>(), {}, {
     #include "../../kernels/level1/xdot.opencl"
+    #include "../../kernels/level1/xdot_faster.opencl"
     }) {
 }
 
@@ -45,12 +46,39 @@ void Xdot<T>::DoDot(const size_t n,
   TestVectorY(n, y_buffer, y_offset, y_inc);
   TestVectorScalar(1, dot_buffer, dot_offset);
 
+  // Choose Kernel & parameters;
+  std::vector<std::string> kernel_names(2);
+  std::vector<size_t> kernel_param(5);//{temp_size, global1, local1, global2, local2}
+  if((x_inc == 1) && (y_inc == 1)) {
+    switch(Routine::precision_) {
+      case Precision::kSingle:      
+        if(n < 2097152) {
+          kernel_names[0] = "Xdot_Scalar";
+          kernel_names[1] = "XdotEpilogue_WARP";
+          kernel_param = {2*32, 128*2*32, 128, 32, 32};
+        } else {
+          kernel_names[0] = "Xdot_VEC8";
+          kernel_names[1] = "XdotEpilogue_WARP";
+          kernel_param = {2*32, 512*2*32, 512, 32, 32};
+        }
+      break;
+      default:
+      kernel_names[0] = "Xdot";
+      kernel_names[1] = "XdotEpilogue";
+      kernel_param = {2*db_["WGS2"], db_["WGS1"]*2*db_["WGS2"], db_["WGS1"], db_["WGS2"], db_["WGS2"]};
+    }
+  } else {
+    kernel_names[0] = "Xdot";
+    kernel_names[1] = "XdotEpilogue";
+    kernel_param = {2*db_["WGS2"], db_["WGS1"]*2*db_["WGS2"], db_["WGS1"], db_["WGS2"], db_["WGS2"]};
+  }
+
   // Retrieves the Xdot kernels from the compiled binary
-  auto kernel1 = Kernel(program_, "Xdot");
-  auto kernel2 = Kernel(program_, "XdotEpilogue");
+  auto kernel1 = Kernel(program_, kernel_names[0]);
+  auto kernel2 = Kernel(program_, kernel_names[1]);
 
   // Creates the buffer for intermediate values
-  auto temp_size = 2*db_["WGS2"];
+  auto temp_size = kernel_param[0];
   auto temp_buffer = Buffer<T>(context_, temp_size);
 
   // Sets the kernel arguments
@@ -68,8 +96,8 @@ void Xdot<T>::DoDot(const size_t n,
   auto eventWaitList = std::vector<Event>();
 
   // Launches the main kernel
-  auto global1 = std::vector<size_t>{db_["WGS1"]*temp_size};
-  auto local1 = std::vector<size_t>{db_["WGS1"]};
+  auto global1 = std::vector<size_t>{kernel_param[1]};
+  auto local1 = std::vector<size_t>{kernel_param[2]};
   auto kernelEvent = Event();
   RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
   eventWaitList.push_back(kernelEvent);
@@ -80,8 +108,8 @@ void Xdot<T>::DoDot(const size_t n,
   kernel2.SetArgument(2, static_cast<int>(dot_offset));
 
   // Launches the epilogue kernel
-  auto global2 = std::vector<size_t>{db_["WGS2"]};
-  auto local2 = std::vector<size_t>{db_["WGS2"]};
+  auto global2 = std::vector<size_t>{kernel_param[3]};
+  auto local2 = std::vector<size_t>{kernel_param[4]};
   RunKernel(kernel2, queue_, device_, global2, local2, event_, eventWaitList);
 }
 
