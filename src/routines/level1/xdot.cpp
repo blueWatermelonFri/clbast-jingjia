@@ -49,27 +49,36 @@ void Xdot<T>::DoDot(const size_t n,
   // Choose Kernel & parameters;
   std::vector<std::string> kernel_names(2);
   std::vector<size_t> kernel_param(2);//{wgs1, wgs2}
-  if((x_inc == 1) && (y_inc == 1)) {
+  bool optimization = false;
+  if(x_inc == 1 && y_inc == 1) optimization = true;
+
+  if(optimization) {
     switch(Routine::precision_) {
-      case Precision::kSingle:      
-        if(n < 2097152) {
-          kernel_names[0] = "Xdot_Scalar";
-          kernel_names[1] = "XdotEpilogue_WARP";
-          kernel_param = {128, 32};
-        } else {
-          kernel_names[0] = "Xdot_VEC8";
-          kernel_names[1] = "XdotEpilogue_WARP";
-          kernel_param = {512, 32};
-        }
+      case Precision::kHalf:
+        if(n >= 33554432) {//32M;
+          kernel_names = {"Xdot_HALF_VEC16", "XdotEpilogue_WARP"};
+          kernel_param = {256, 32};
+        } else optimization = false;
       break;
-      default:
-      kernel_names[0] = "Xdot_Scalar";
-      kernel_names[1] = "XdotEpilogue_WARP";
-      kernel_param = {128, 32};
+      case Precision::kSingle:     
+        if(n >= 2097152) {//2M;
+          kernel_names = {"Xdot_VEC8", "XdotEpilogue_WARP"};
+          kernel_param = {512, 32};
+        } else if(n >= 16384) {//16K;
+          kernel_names = {"Xdot_Scalar", "XdotEpilogue_WARP"};
+          kernel_param = {128, 32};
+        } else optimization = false;
+      break;
+      case Precision::kComplexSingle:
+        if(n >= 8388608) {//8M;
+          kernel_names = {"Xdot_VEC4", "XdotEpilogue_WARP"};
+          kernel_param = {512, 32};
+        } else optimization = false;
     }
-  } else {
-    kernel_names[0] = "Xdot";
-    kernel_names[1] = "XdotEpilogue";
+  }
+
+  if(!optimization) {
+    kernel_names = {"Xdot", "XdotEpilogue"};
     kernel_param = {db_["WGS1"], db_["WGS2"]};
   }
 
