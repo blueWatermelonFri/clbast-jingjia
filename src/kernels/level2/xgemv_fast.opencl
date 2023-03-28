@@ -16,14 +16,17 @@ R"(
 // General version of kernel that support arbitary input m & n
 __kernel
 void XgemvColFast(const int m, const int n,
-               const real alpha,
-               const real beta,
+               const real_arg arg_alpha,
+               const real_arg arg_beta,
                const int a_rotated,
                const __global real* restrict agm, const int a_offset, const int a_ld,
                const __global real* restrict xgm, const int x_offset, const int x_inc,
                __global real* ygm, const int y_offset, const int y_inc,
                const int do_conjugate, const int parameter,
                const int kl, const int ku){
+
+  const real alpha = GetRealArg(arg_alpha);
+  const real beta = GetRealArg(arg_beta);
 
 #if VEC_SIZE == 1
   typedef real realV;
@@ -125,14 +128,17 @@ void XgemvColFast(const int m, const int n,
 
 
 __kernel void XgemvRowFast(const int m, const int n,
-                const real arg_alpha,
-                const real arg_beta,
+                const real_arg arg_alpha,
+                const real_arg arg_beta,
                 const int a_rotated,
                 const __global real* restrict agm, const int a_offset, const int a_ld,
                 const __global real* restrict xgm, const int x_offset, const int x_inc,
                 __global real* ygm, const int y_offset, const int y_inc,
                 const int do_conjugate, const int parameter,
                 const int kl, const int ku){
+
+  const real alpha = GetRealArg(arg_alpha);
+  const real beta = GetRealArg(arg_beta);
 
 #if VEC_SIZE == 1
   typedef real realV;
@@ -235,7 +241,7 @@ __kernel void XgemvRowFast(const int m, const int n,
   // ygm is not colaleced access.
   if (cur_m < m) {
     if (lid_x == 0) {
-      AXPBY(ygm[(cur_m) * y_inc + y_offset], arg_alpha, lm[WGSX * lid_y], arg_beta, ygm[(cur_m) * y_inc + y_offset]);
+      AXPBY(ygm[(cur_m) * y_inc + y_offset], alpha, lm[WGSX * lid_y], beta, ygm[(cur_m) * y_inc + y_offset]);
     }
   }
 }
