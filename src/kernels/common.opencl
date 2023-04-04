@@ -242,6 +242,35 @@ R"(
 
 // =================================================================================================
 
+// vector len=4 operation
+// Adds two complex vector
+#if PRECISION == 3232 || PRECISION == 6464
+  #define AddV(c,a,b) Add(c.x,a.x,b.x); Add(c.y,a.y,b.y); Add(c.z,a.z,b.z); Add(c.z,a.z,b.z)
+#else
+  #define AddV(c,a,b) Add(c,a,b)
+#endif
+
+// The vector AXPBY function
+#if PRECISION == 3232 || PRECISION == 6464
+  #define AXPBYV(e,a,b,c,d) AXPBY(e.x,a,b.x,c,d.x); AXPBY(e.y,a,b.y,c,d.y); AXPBY(e.z,a,b.z,c,d.z); AXPBY(e.w,a,b.w,c,d.w)
+#else
+  #define AXPBYV(e,a,b,c,d) AXPBY(e,a,b,c,d)
+#endif
+
+#if PRECISION == 3232 || PRECISION == 6464
+  #define MultiplyAddV(c,a,b) MultiplyAdd(c.x,a.x,b.x); MultiplyAdd(c.y,a.y,b.y); MultiplyAdd(c.z,a.z,b.z); MultiplyAdd(c.w,a.w,b.w)
+#else
+  #define MultiplyAddV(c,a,b) MultiplyAdd(c,a,b)
+#endif
+
+#if PRECISION == 3232 || PRECISION == 6464
+  #define SetToZeroV(a) a.x = ZERO; a.y = ZERO; a.z = ZERO; a.w = ZERO
+#else
+  #define SetToZeroV(a) a = ZERO
+#endif
+
+// =================================================================================================
+
 // Force inlining functions or not: some compilers don't support the inline keyword
 #ifdef USE_INLINE_KEYWORD
   #define INLINE_FUNC inline
