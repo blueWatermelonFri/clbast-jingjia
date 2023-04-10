@@ -97,7 +97,7 @@ void Xasum<T>::DoAsum(const size_t n,
   auto eventWaitList = std::vector<Event>();
 
   // Launches the main kernel
-  auto global1 = std::vector<size_t>{kernel_param[0]*2*temp_size};
+  auto global1 = std::vector<size_t>{kernel_param[0]*temp_size};
   auto local1 = std::vector<size_t>{kernel_param[0]};
   auto kernelEvent = Event();
   RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
