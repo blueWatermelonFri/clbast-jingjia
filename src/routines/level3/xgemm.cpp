@@ -44,6 +44,7 @@ Xgemm<T>::Xgemm(Queue &queue, EventPointer event, const std::string &name):
     #include "../../kernels/level3/xgemm_part3.opencl"
     #include "../../kernels/level3/xgemm_part4.opencl"
     #include "../../kernels/level3/sgemm.opencl"
+    #include "../../kernels/level3/sgemm_nt.opencl"
     }) {
 }
 
@@ -146,7 +147,9 @@ void Xgemm<float>::DoGemm(const Layout layout,
   TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
 
   // Retrieves the proper XgemmDirect kernel from the compiled binary
-  const auto name = c_do_transpose? "sgemm_directXXT": "sgemm_directXXN";
+  const auto name = c_do_transpose ? "sgemm_directXXT"
+                                   : ((!a_do_transpose && b_do_transpose) ? "sgemm_directNTN"
+                                                                          : "sgemm_directXXN");
   auto kernel = Kernel(program_, name);
 
   // Sets the kernel arguments
