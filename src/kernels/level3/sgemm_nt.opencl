@@ -1,5 +1,15 @@
 R"(
 
+#define J_WGDM 128   // Tile-size in dimension M
+#define J_WGDN 128   // Tile-size in dimension M
+#define J_WGDK 16    // Tile-size in dimension K
+#define J_MDIMCD 16  // Threads per workgroup in M-dimension
+#define J_NDIMCD 16  // Threads per workgroup in N-dimension
+#define J_VW 4       // Vector width
+
+#define J_MWID (J_WGDM / J_MDIMCD)  // Tile-size per work-item (M-dimension), now 8
+#define J_NWID (J_WGDN / J_NDIMCD)  // Tile-size per work-item (N-dimension), now 8
+
 inline void a_global_to_local_scalarN(const __global float* restrict agm,
                                      __local float4* alm, const int a_offset,
                                      const int a_ld, const int kwg,
