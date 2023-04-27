@@ -128,17 +128,6 @@ R"(
   #define MultiplyAddVectorVector8(c,a,b) MultiplyAdd(c.s0,a.s0,b.s0);MultiplyAdd(c.s1,a.s1,b.s1);\
     MultiplyAdd(c.s2,a.s2,b.s2);MultiplyAdd(c.s3,a.s3,b.s3);MultiplyAdd(c.s4,a.s4,b.s4);MultiplyAdd(c.s5,a.s5,b.s5);\
     MultiplyAdd(c.s6,a.s6,b.s6);MultiplyAdd(c.s7,a.s7,b.s7)
-  
-  // x = |x|;
-  #define VECTOR_AbsoluteValue8(x)                                               \
-    AbsoluteValue(x.s0);                                                         \
-    AbsoluteValue(x.s1);                                                         \
-    AbsoluteValue(x.s2);                                                         \
-    AbsoluteValue(x.s3);                                                         \
-    AbsoluteValue(x.s4);                                                         \
-    AbsoluteValue(x.s5);                                                         \
-    AbsoluteValue(x.s6);                                                         \
-    AbsoluteValue(x.s7)
 
 #endif
 
