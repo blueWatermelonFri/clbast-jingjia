@@ -23,6 +23,7 @@ namespace clblast {
 template <typename T>
 Xdot<T>::Xdot(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xdot"}, PrecisionValue<T>(), {}, {
+    #include "../../kernels/level1/level1.opencl"
     #include "../../kernels/level1/xdot.opencl"
     #include "../../kernels/level1/xdot_faster.opencl"
     }) {
