@@ -69,10 +69,7 @@ Xnrm2_VEC8(const int n, const __global real *restrict xgm, const int x_offset,
   int id = (wgid * WGS3 + lid) * 8;
   while (id < n_loops) {
     real8 x1 = *((real8 *)(&xgm[id + x_offset]));
-    // real8 x2 = x1;
-    // COMPLEX_CONJUGATE8(x2);
-    // MultiplyAdd8(acc, x1, x2);
-    MultiplyAdd8(acc, x1, x1); // 可以用simd吗？
+    MultiplyAdd8(acc, x1, x1); 
     id += steps;
   }
   lm[lid] =
@@ -83,9 +80,6 @@ Xnrm2_VEC8(const int n, const __global real *restrict xgm, const int x_offset,
   id = n_loops + wgid * WGS3 + lid;
   if (id < n) {
     real x1 = xgm[id + x_offset];
-    // real x2 = x1;
-    // COMPLEX_CONJUGATE(x2);
-    // MultiplyAdd(lm[lid], x1, x2);
     MultiplyAdd(lm[lid], x1, x1);
   }
   barrier(CLK_LOCAL_MEM_FENCE);
@@ -99,9 +93,6 @@ Xnrm2_VEC8(const int n, const __global real *restrict xgm, const int x_offset,
   barrier(CLK_LOCAL_MEM_FENCE);
   if (lid < 64)
     Add(lm[lid], lm[lid], lm[lid + 64]);
-  // barrier(CLK_LOCAL_MEM_FENCE);
-  // Performs reduction in local memory with one warp; // TODO:
-  // 为什么这里不加barrier
   if (lid < 32)
     Add(lm[lid], lm[lid], lm[lid + 32]);
   if (lid < 16)
@@ -133,10 +124,9 @@ Xnrm2Epilogue_WARP(const __global real *restrict input, __global real *nrm2,
 
   // Performs the first step of the reduction while loading the data
   Add(lm[lid], input[lid], input[lid + WGS4]);
-  // barrier(CLK_LOCAL_MEM_FENCE);
 
   // Performs reduction in local memory with one warp;
-  if (lid < 16) // TODO 为什么不加barrier?
+  if (lid < 16) 
     Add(lm[lid], lm[lid], lm[lid + 16]);
   if (lid < 8)
     Add(lm[lid], lm[lid], lm[lid + 8]);
@@ -284,9 +274,6 @@ Xnrm2_VEC16(const int n, const __global real *restrict xgm, const int x_offset,
   int id = (wgid * WGS6 + lid) * 16;
   while (id < n_loops) {
     float16 x1 = vload_half16((id + x_offset) / 16, xgm);
-    // float16 x2 = x1;
-    // COMPLEX_CONJUGATE16(x2);
-    // MultiplyAdd16(acc, x1, x2);
     MultiplyAdd16(acc, x1, x1);
     id += steps;
   }
@@ -298,9 +285,6 @@ Xnrm2_VEC16(const int n, const __global real *restrict xgm, const int x_offset,
   id = n_loops + wgid * WGS6 + lid;
   if (id < n) {
     float x1 = vload_half(id + x_offset, xgm);
-    // float x2 = x1;
-    // COMPLEX_CONJUGATE(x2);
-    // MultiplyAdd(lm[lid], x1, x2);
     MultiplyAdd(lm[lid], x1, x1);
   }
   barrier(CLK_LOCAL_MEM_FENCE);
@@ -311,8 +295,6 @@ Xnrm2_VEC16(const int n, const __global real *restrict xgm, const int x_offset,
   barrier(CLK_LOCAL_MEM_FENCE);
   if (lid < 64)
     Add(lm[lid], lm[lid], lm[lid + 64]);
-  barrier(CLK_LOCAL_MEM_FENCE);
-  // Performs reduction in local memory with one warp;
   if (lid < 32)
     Add(lm[lid], lm[lid], lm[lid + 32]);
   if (lid < 16)
@@ -410,8 +392,6 @@ Xnrm2_VEC4(const int n, const __global real *restrict xgm, const int x_offset,
   barrier(CLK_LOCAL_MEM_FENCE);
   if (lid < 64)
     Add(lm[lid], lm[lid], lm[lid + 64]);
-  barrier(CLK_LOCAL_MEM_FENCE);
-  // Performs reduction in local memory with one warp;
   if (lid < 32)
     Add(lm[lid], lm[lid], lm[lid + 32]);
   if (lid < 16)

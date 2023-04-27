@@ -51,10 +51,11 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   }
 
   // 这个数据怎么得来的
+  const size_t opt_size = 16384;
   if(optimization) {
     switch(Routine::precision_) {
       case Precision::kHalf:
-        if(n >= 16384) {//16K;
+        if(n >= opt_size) {//16K;
           kernel_names = {"Xnrm2_VEC16", "Xnrm2Epilogue_WARP"};
           kernel_param = {256, 32};
         } else {
@@ -62,7 +63,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
         }
         break;
       case Precision::kSingle:     
-        if(n >= 16384) {//16K;
+        if(n >= opt_size) {//16K;
           kernel_names = {"Xnrm2_VEC8", "Xnrm2Epilogue_WARP"};
           kernel_param = {512, 32};
         } else {
@@ -70,7 +71,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
         }
         break;
       case Precision::kComplexSingle:
-        if(n >= 16384) {//16K;
+        if(n >= opt_size) {//16K;
           kernel_names = {"Xnrm2_VEC4", "Xnrm2Epilogue_WARP"};
           kernel_param = {512, 32};
         } else {
