@@ -89,9 +89,9 @@ void Xamax_VEC8(const int n,
   }
   if(lid < 128) CmpIdx(lm[lid], lm[lid+128], ilm[lid], ilm[lid+128]);
   barrier(CLK_LOCAL_MEM_FENCE);
-  if(lid < 64) CmpIdx(lm[lid], lm[lid+64], ilm[lid], ilm[lid+64]);
-  barrier(CLK_LOCAL_MEM_FENCE);
+
   // Performs reduction in local memory with one warp;
+  if(lid < 64) CmpIdx(lm[lid], lm[lid+64], ilm[lid], ilm[lid+64]);
   if(lid < 32) CmpIdx(lm[lid], lm[lid+32], ilm[lid], ilm[lid+32]);
   if(lid < 16) CmpIdx(lm[lid], lm[lid+16], ilm[lid], ilm[lid+16]);
   if(lid < 8)  CmpIdx(lm[lid], lm[lid+8], ilm[lid], ilm[lid+8]);
@@ -100,7 +100,7 @@ void Xamax_VEC8(const int n,
 
   // Stores the per-workgroup result
   if (lid == 0) {
-    CmpIdx(lm[lid], lm[lid+1], ilm[lid], ilm[lid+1]);
+    CmpIdx(lm[0], lm[1], ilm[0], ilm[1]);
     maxgm[wgid] = lm[0];
     imaxgm[wgid] = ilm[0];
   }
@@ -130,7 +130,6 @@ void XamaxEpilogue_WARP(
     lm[lid] = maxgm[lid];
     ilm[lid] = imaxgm[lid];
   }
-  barrier(CLK_LOCAL_MEM_FENCE);
 
   // Performs reduction in local memory with one warp;
   if(lid < 16) CmpIdx(lm[lid], lm[lid+16], ilm[lid], ilm[lid+16]);
@@ -140,7 +139,7 @@ void XamaxEpilogue_WARP(
 
   // Stores the final result
   if (lid == 0) {
-    CmpIdx(lm[lid], lm[lid+1], ilm[lid], ilm[lid+1]);
+    CmpIdx(lm[0], lm[1], ilm[0], ilm[1]);
     imax[imax_offset] = ilm[0];
   }
 }
@@ -201,9 +200,9 @@ void XamaxEpilogue_WARP(
     // Performs reduction in local memory
     if(lid < 128) CmpIdx(lm[lid], lm[lid+128], ilm[lid], ilm[lid+128]);
     barrier(CLK_LOCAL_MEM_FENCE);
-    if(lid < 64) CmpIdx(lm[lid], lm[lid+64], ilm[lid], ilm[lid+64]);
-    barrier(CLK_LOCAL_MEM_FENCE);
+    
     // Performs reduction in local memory with one warp;
+    if(lid < 64) CmpIdx(lm[lid], lm[lid+64], ilm[lid], ilm[lid+64]);
     if(lid < 32) CmpIdx(lm[lid], lm[lid+32], ilm[lid], ilm[lid+32]);
     if(lid < 16) CmpIdx(lm[lid], lm[lid+16], ilm[lid], ilm[lid+16]);
     if(lid < 8)  CmpIdx(lm[lid], lm[lid+8], ilm[lid], ilm[lid+8]);
@@ -212,7 +211,7 @@ void XamaxEpilogue_WARP(
     
     // Stores the per-workgroup result
     if (lid == 0) {
-      CmpIdx(lm[lid], lm[lid+1], ilm[lid], ilm[lid+1]);
+      CmpIdx(lm[0], lm[1], ilm[0], ilm[1]);
       maxgm[wgid] = lm[0];
       imaxgm[wgid] = ilm[0];
     }

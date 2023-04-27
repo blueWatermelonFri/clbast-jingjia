@@ -46,6 +46,104 @@ R"(
 
 // =================================================================================================
 
+// Faster version of BLAS-1 xot-operator.
+#if PRECISION == 16
+  //vec_size == 16 data process for precision 16 kernel function.
+  // set a to 0;
+  #define SetRealVToZero16(a) SetToZero(a.s0);SetToZero(a.s1);SetToZero(a.s2);SetToZero(a.s3);\
+    SetToZero(a.s4);SetToZero(a.s5);SetToZero(a.s6);SetToZero(a.s7);SetToZero(a.s8);SetToZero(a.s9);\
+    SetToZero(a.sA);SetToZero(a.sB);SetToZero(a.sC);SetToZero(a.sD);SetToZero(a.sE);SetToZero(a.sF)
+  
+  // c.x = a.x + b.x;
+  #define VECTORADD16(c,a,b) Add(c.s0,a.s0,b.s0);Add(c.s1,a.s1,b.s1);Add(c.s2,a.s2,b.s2);\
+    Add(c.s3,a.s3,b.s3);Add(c.s4,a.s4,b.s4);Add(c.s5,a.s5,b.s5);Add(c.s6,a.s6,b.s6);\
+    Add(c.s7,a.s7,b.s7);Add(c.s8,a.s8,b.s8);Add(c.s9,a.s9,b.s9);Add(c.sA,a.sA,b.sA);\
+    Add(c.sB,a.sB,b.sB);Add(c.sC,a.sC,b.sC);Add(c.sD,a.sD,b.sD);Add(c.sE,a.sE,b.sE);\
+    Add(c.sF,a.sF,b.sF)
+
+  // x = |x|;
+  #define VECTOR_AbsoluteValue16(x) AbsoluteValue(x.s0);AbsoluteValue(x.s1);\
+    AbsoluteValue(x.s2);AbsoluteValue(x.s3);AbsoluteValue(x.s4);AbsoluteValue(x.s5);\
+    AbsoluteValue(x.s6);AbsoluteValue(x.s7);AbsoluteValue(x.s8);AbsoluteValue(x.s9);\
+    AbsoluteValue(x.sA);AbsoluteValue(x.sB);AbsoluteValue(x.sC);AbsoluteValue(x.sD);\
+    AbsoluteValue(x.sE);AbsoluteValue(x.sF)
+  
+  // a.s0 = a.s0 + a.s1 + ... + a.sF;
+  #define RealVToReal16(a) Add(a.s0,a.s0,a.s1);Add(a.s0,a.s0,a.s2);Add(a.s0,a.s0,a.s3);\
+    Add(a.s0,a.s0,a.s4);Add(a.s0,a.s0,a.s5);Add(a.s0,a.s0,a.s6);Add(a.s0,a.s0,a.s7);Add(a.s0,a.s0,a.s8);\
+    Add(a.s0,a.s0,a.s9);Add(a.s0,a.s0,a.sA);Add(a.s0,a.s0,a.sB);Add(a.s0,a.s0,a.sC);Add(a.s0,a.s0,a.sD);\
+    Add(a.s0,a.s0,a.sE);Add(a.s0,a.s0,a.sF)
+
+  // c.x += a.x * b.x;
+  #define MultiplyAddVectorVector16(c,a,b) MultiplyAdd(c.s0,a.s0,b.s0);MultiplyAdd(c.s1,a.s1,b.s1);\
+    MultiplyAdd(c.s2,a.s2,b.s2);MultiplyAdd(c.s3,a.s3,b.s3);MultiplyAdd(c.s4,a.s4,b.s4);MultiplyAdd(c.s5,a.s5,b.s5);\
+    MultiplyAdd(c.s6,a.s6,b.s6);MultiplyAdd(c.s7,a.s7,b.s7);MultiplyAdd(c.s8,a.s8,b.s8);\
+    MultiplyAdd(c.s9,a.s9,b.s9);MultiplyAdd(c.sA,a.sA,b.sA);MultiplyAdd(c.sB,a.sB,b.sB);\
+    MultiplyAdd(c.sC,a.sC,b.sC);MultiplyAdd(c.sD,a.sD,b.sD);MultiplyAdd(c.sE,a.sE,b.sE);MultiplyAdd(c.sF,a.sF,b.sF)
+
+#endif
+
+#if PRECISION == 3232
+  //vec_size == 4 data process for precision 3232 kernel function.
+  // set a to 0;
+  #define SetRealVToZero4(a) SetToZero(a.x);SetToZero(a.y);SetToZero(a.z);SetToZero(a.w)
+  
+  // c.x += a.x * b.x;
+  #define MultiplyAddVectorVector4(c,a,b) MultiplyAdd(c.x,a.x,b.x);MultiplyAdd(c.y,a.y,b.y);\
+    MultiplyAdd(c.z,a.z,b.z);MultiplyAdd(c.w,a.w,b.w)
+
+  // a.s0 = a.s0 + a.s1 + ... + a.sF;
+  #define RealVToReal4(a) Add(a.x,a.x,a.y);Add(a.x,a.x,a.z);Add(a.x,a.x,a.w)
+  
+  // conjugate(a+bi);
+  #define COMPLEX_CONJUGATE_VEC4(c) COMPLEX_CONJUGATE(c.x);COMPLEX_CONJUGATE(c.y);\
+    COMPLEX_CONJUGATE(c.z);COMPLEX_CONJUGATE(c.w)
+
+  // c.x = a.x + b.x;
+  #define VECTORADD4(c,a,b) Add(c.x,a.x,b.x);Add(c.y,a.y,b.y);Add(c.z,a.z,b.z);Add(c.w,a.w,b.w)
+  
+  // x = |x|;
+  #define VECTOR_AbsoluteValue4(x) AbsoluteValue(x.x);AbsoluteValue(x.y);\
+    AbsoluteValue(x.z);AbsoluteValue(x.w)
+
+#endif
+
+#if PRECISION == 32
+  //vec_size == 8 data process for precision 32 kernel function.
+  // set a to 0;
+  #define SetRealVToZero8(a) SetToZero(a.s0);SetToZero(a.s1);SetToZero(a.s2);\
+    SetToZero(a.s3);SetToZero(a.s4);SetToZero(a.s5);SetToZero(a.s6);SetToZero(a.s7)
+  
+  // x = |x|;
+  #define VECTOR_AbsoluteValue8(x) AbsoluteValue(x.s0);AbsoluteValue(x.s1);\
+    AbsoluteValue(x.s2);AbsoluteValue(x.s3);AbsoluteValue(x.s4);AbsoluteValue(x.s5);\
+    AbsoluteValue(x.s6);AbsoluteValue(x.s7)
+
+  // c.x = a.x + b.x;  
+  #define VECTORADD8(c,a,b) Add(c.s0,a.s0,b.s0);Add(c.s1,a.s1,b.s1);Add(c.s2,a.s2,b.s2);\
+    Add(c.s3,a.s3,b.s3);Add(c.s4,a.s4,b.s4);Add(c.s5,a.s5,b.s5);Add(c.s6,a.s6,b.s6);\
+    Add(c.s7,a.s7,b.s7)
+
+  // c.x += a.x * b.x;
+  #define MultiplyAddVectorVector8(c,a,b) MultiplyAdd(c.s0,a.s0,b.s0);MultiplyAdd(c.s1,a.s1,b.s1);\
+    MultiplyAdd(c.s2,a.s2,b.s2);MultiplyAdd(c.s3,a.s3,b.s3);MultiplyAdd(c.s4,a.s4,b.s4);MultiplyAdd(c.s5,a.s5,b.s5);\
+    MultiplyAdd(c.s6,a.s6,b.s6);MultiplyAdd(c.s7,a.s7,b.s7)
+  
+  // x = |x|;
+  #define VECTOR_AbsoluteValue8(x)                                               \
+    AbsoluteValue(x.s0);                                                         \
+    AbsoluteValue(x.s1);                                                         \
+    AbsoluteValue(x.s2);                                                         \
+    AbsoluteValue(x.s3);                                                         \
+    AbsoluteValue(x.s4);                                                         \
+    AbsoluteValue(x.s5);                                                         \
+    AbsoluteValue(x.s6);                                                         \
+    AbsoluteValue(x.s7)
+
+#endif
+
+// =================================================================================================
+
 // The vectorized multiply function
 INLINE_FUNC realV MultiplyVector(realV cvec, const real aval, const realV bvec) {
   #if VW == 1

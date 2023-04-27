@@ -23,6 +23,7 @@ namespace clblast {
 template <typename T>
 Xnrm2<T>::Xnrm2(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xdot"}, PrecisionValue<T>(), {}, {
+    #include "../../kernels/level1/level1.opencl"
     #include "../../kernels/level1/xnrm2.opencl"
     #include "../../kernels/level1/xnrm2_faster.opencl"
     }) {
@@ -43,14 +44,12 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   TestVectorX(n, x_buffer, x_offset, x_inc);
   TestVectorScalar(1, nrm2_buffer, nrm2_offset);
 
+  // Choose Kernel & parameters;
   std::vector<std::string> kernel_names(2);
   std::vector<size_t> kernel_param(2);//{wgs1, wgs2}
   bool optimization = false;
-  if(x_inc == 1) {
-    optimization = true;
-  }
+  if(x_inc == 1) optimization = true;
 
-  // 这个数据怎么得来的
   const size_t opt_size = 16384;
   if(optimization) {
     switch(Routine::precision_) {
@@ -88,7 +87,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
     kernel_names = {"Xnrm2", "Xnrm2Epilogue"};
     kernel_param = {db_["WGS1"], db_["WGS2"]};
   }
-  //std::cout << "kernel_names: " << kernel_names[0] << " " << kernel_names[1] << std::endl;
+
   // Retrieves the Xnrm2 kernels from the compiled binary
   auto kernel1 = Kernel(program_, kernel_names[0]);
   auto kernel2 = Kernel(program_, kernel_names[1]);
@@ -108,7 +107,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   auto eventWaitList = std::vector<Event>();
 
   // Launches the main kernel
-  auto global1 = std::vector<size_t>{kernel_param[0]*2*kernel_param[1]};
+  auto global1 = std::vector<size_t>{kernel_param[0]*temp_size};
   auto local1 = std::vector<size_t>{kernel_param[0]};
   auto kernelEvent = Event();
   RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
