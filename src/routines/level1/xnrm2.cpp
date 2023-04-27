@@ -24,6 +24,7 @@ template <typename T>
 Xnrm2<T>::Xnrm2(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xdot"}, PrecisionValue<T>(), {}, {
     #include "../../kernels/level1/xnrm2.opencl"
+    #include "../../kernels/level1/xnrm2_faster.opencl"
     }) {
 }
 
@@ -42,12 +43,58 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   TestVectorX(n, x_buffer, x_offset, x_inc);
   TestVectorScalar(1, nrm2_buffer, nrm2_offset);
 
+  std::vector<std::string> kernel_names(2);
+  std::vector<size_t> kernel_param(2);//{wgs1, wgs2}
+  bool optimization = false;
+  if(x_inc == 1) {
+    optimization = true;
+  }
+
+  // 这个数据怎么得来的
+  const size_t opt_size = 16384;
+  if(optimization) {
+    switch(Routine::precision_) {
+      case Precision::kHalf:
+        if(n >= opt_size) {//16K;
+          kernel_names = {"Xnrm2_VEC16", "Xnrm2Epilogue_WARP"};
+          kernel_param = {256, 32};
+        } else {
+          optimization = false;
+        }
+        break;
+      case Precision::kSingle:     
+        if(n >= opt_size) {//16K;
+          kernel_names = {"Xnrm2_VEC8", "Xnrm2Epilogue_WARP"};
+          kernel_param = {512, 32};
+        } else {
+          optimization = false;
+        }
+        break;
+      case Precision::kComplexSingle:
+        if(n >= opt_size) {//16K;
+          kernel_names = {"Xnrm2_VEC4", "Xnrm2Epilogue_WARP"};
+          kernel_param = {512, 32};
+        } else {
+          optimization = false;
+        }
+        break;
+      default:
+        optimization = false;
+        break;
+    }
+  }
+
+  if(!optimization) {
+    kernel_names = {"Xnrm2", "Xnrm2Epilogue"};
+    kernel_param = {db_["WGS1"], db_["WGS2"]};
+  }
+  //std::cout << "kernel_names: " << kernel_names[0] << " " << kernel_names[1] << std::endl;
   // Retrieves the Xnrm2 kernels from the compiled binary
-  auto kernel1 = Kernel(program_, "Xnrm2");
-  auto kernel2 = Kernel(program_, "Xnrm2Epilogue");
+  auto kernel1 = Kernel(program_, kernel_names[0]);
+  auto kernel2 = Kernel(program_, kernel_names[1]);
 
   // Creates the buffer for intermediate values
-  auto temp_size = 2*db_["WGS2"];
+  auto temp_size = 2*kernel_param[1];
   auto temp_buffer = Buffer<T>(context_, temp_size);
 
   // Sets the kernel arguments
@@ -61,8 +108,8 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   auto eventWaitList = std::vector<Event>();
 
   // Launches the main kernel
-  auto global1 = std::vector<size_t>{db_["WGS1"]*temp_size};
-  auto local1 = std::vector<size_t>{db_["WGS1"]};
+  auto global1 = std::vector<size_t>{kernel_param[0]*2*kernel_param[1]};
+  auto local1 = std::vector<size_t>{kernel_param[0]};
   auto kernelEvent = Event();
   RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
   eventWaitList.push_back(kernelEvent);
@@ -73,8 +120,8 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   kernel2.SetArgument(2, static_cast<int>(nrm2_offset));
 
   // Launches the epilogue kernel
-  auto global2 = std::vector<size_t>{db_["WGS2"]};
-  auto local2 = std::vector<size_t>{db_["WGS2"]};
+  auto global2 = std::vector<size_t>{kernel_param[1]};
+  auto local2 = std::vector<size_t>{kernel_param[1]};
   RunKernel(kernel2, queue_, device_, global2, local2, event_, eventWaitList);
 }
 
