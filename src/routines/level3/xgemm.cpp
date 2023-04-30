@@ -43,7 +43,9 @@ Xgemm<T>::Xgemm(Queue &queue, EventPointer event, const std::string &name):
     , // separated in multiple parts to prevent C1091 in MSVC 2013
     #include "../../kernels/level3/xgemm_part3.opencl"
     #include "../../kernels/level3/xgemm_part4.opencl"
+    #include "../../kernels/level3/sgemm_common.opencl"
     #include "../../kernels/level3/sgemm_nt.opencl"
+    #include "../../kernels/level3/sgemm_nn.opencl"
     }) {
 }
 
@@ -136,9 +138,15 @@ void Xgemm<float>::DoGemm(const Layout layout,
   TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
 
   // Selects which version of GEMM to run
-  if (a_transpose == Transpose::kNo && b_transpose == Transpose::kYes && layout == Layout::kColMajor) {
+  if (a_transpose == Transpose::kNo && layout == Layout::kColMajor) {
     // Run sgemm kernel optimized for JM9200
-    auto kernel = Kernel(program_, "sgemm_directNTN");
+    std::string kernel_name;
+    if (b_transpose == Transpose::kYes) {
+      kernel_name = "sgemm_directNTN";
+    } else {
+      kernel_name = "sgemm_directNNN";
+    }
+    auto kernel = Kernel(program_, kernel_name);
 
     // Sets the kernel arguments
     kernel.SetArgument(0, static_cast<int>(m));
