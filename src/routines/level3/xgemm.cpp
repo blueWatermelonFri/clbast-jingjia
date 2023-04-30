@@ -46,6 +46,8 @@ Xgemm<T>::Xgemm(Queue &queue, EventPointer event, const std::string &name):
     #include "../../kernels/level3/sgemm_common.opencl"
     #include "../../kernels/level3/sgemm_nt.opencl"
     #include "../../kernels/level3/sgemm_nn.opencl"
+    #include "../../kernels/level3/sgemm_tt.opencl"
+    #include "../../kernels/level3/sgemm_tn.opencl"
     }) {
 }
 
@@ -138,13 +140,21 @@ void Xgemm<float>::DoGemm(const Layout layout,
   TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
 
   // Selects which version of GEMM to run
-  if (a_transpose == Transpose::kNo && layout == Layout::kColMajor) {
+  if (layout == Layout::kColMajor) {
     // Run sgemm kernel optimized for JM9200
     std::string kernel_name;
-    if (b_transpose == Transpose::kYes) {
-      kernel_name = "sgemm_directNTN";
+    if (a_transpose == Transpose::kYes) {
+      if (b_transpose == Transpose::kYes) {
+        kernel_name = "sgemm_directTTN";
+      } else {
+        kernel_name = "sgemm_directTNN";
+      }
     } else {
-      kernel_name = "sgemm_directNNN";
+      if (b_transpose == Transpose::kYes) {
+        kernel_name = "sgemm_directNTN";
+      } else {
+        kernel_name = "sgemm_directNNN";
+      }
     }
     auto kernel = Kernel(program_, kernel_name);
 

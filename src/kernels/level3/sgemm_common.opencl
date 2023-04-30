@@ -58,6 +58,88 @@ inline void a_global_to_local_scalarN(const __global float* restrict agm,
     }
 }
 
+inline void a_global_to_local_scalarT(const __global float* restrict agm,
+                                     __local float4* alm, const int a_offset,
+                                     const int a_ld, const int kwg,
+                                     const int a_transpose, const int mgrid,
+                                     const int lid, const int kSizeM,
+                                     const int kSizeK) {
+    // Suppose J_WGDK = 16 and J_MDIMCD * J_NDIMCD = 256
+    // So that there are 2 * 256 float4 in alm.
+    int idm = mgrid * J_WGDM + lid / 4;
+    int idk = kwg + lid % 4 * J_VW;
+    int agm_base = idk + idm * a_ld + a_offset;
+    int alm_base = (lid / 4) + (lid % 4 * 4) * J_WGDM;
+    __private float4 tmp;
+    if (idk < kSizeK && idm < kSizeM) {
+        if (idk + 4 < kSizeK) { 
+            tmp.x = agm[agm_base];
+            agm_base ++;
+            tmp.y = agm[agm_base];
+            agm_base ++;
+            tmp.z = agm[agm_base];
+            agm_base ++;
+            tmp.w = agm[agm_base];
+        } else {
+            tmp.x = agm[agm_base];
+            agm_base ++;
+            idk ++;
+            tmp.y = (idk < kSizeK) ? agm[agm_base] : 0;
+            agm_base ++;
+            idk ++;
+            tmp.z = (idk < kSizeK) ? agm[agm_base] : 0;
+            agm_base ++;
+            idk ++;
+            tmp.w = (idk < kSizeK) ? agm[agm_base] : 0;
+        }
+    } else {
+        tmp = (float4)(0, 0, 0, 0);
+    }
+    ((float*)alm)[alm_base] = tmp.x;
+    alm_base += J_WGDM;
+    ((float*)alm)[alm_base] = tmp.y;
+    alm_base += J_WGDM;
+    ((float*)alm)[alm_base] = tmp.z;
+    alm_base += J_WGDM;
+    ((float*)alm)[alm_base] = tmp.w;
+
+    idm += J_WGDM / 2;
+    agm_base += 16 * a_ld; // J_WGDM / 2 / J_VW = 16
+    agm_base -= 4;
+    if (idk < kSizeK && idm < kSizeM) {
+        if (idk + 4 < kSizeK) { 
+            tmp.x = agm[agm_base];
+            agm_base ++;
+            tmp.y = agm[agm_base];
+            agm_base ++;
+            tmp.z = agm[agm_base];
+            agm_base ++;
+            tmp.w = agm[agm_base];
+        } else {
+            tmp.x = agm[agm_base];
+            agm_base ++;
+            idk ++;
+            tmp.y = (idk < kSizeK) ? agm[agm_base] : 0;
+            agm_base ++;
+            idk ++;
+            tmp.z = (idk < kSizeK) ? agm[agm_base] : 0;
+            agm_base ++;
+            idk ++;
+            tmp.w = (idk < kSizeK) ? agm[agm_base] : 0;
+        }
+    } else {
+        tmp = (float4)(0, 0, 0, 0);
+    }
+    alm_base += J_WGDM / 2;
+    ((float*)alm)[alm_base] = tmp.w;
+    alm_base -= J_WGDM;
+    ((float*)alm)[alm_base] = tmp.z;
+    alm_base -= J_WGDM;
+    ((float*)alm)[alm_base] = tmp.y;
+    alm_base -= J_WGDM;
+    ((float*)alm)[alm_base] = tmp.x;
+}
+
 inline void a_global_to_local_vectorizeN(const __global float4* restrict agm,
                                         __local float4* alm, const int a_offset,
                                         const int a_ld, const int kwg,
@@ -78,6 +160,49 @@ inline void a_global_to_local_vectorizeN(const __global float4* restrict agm,
         alm[lid] = (float4)(0, 0, 0, 0);
         alm[lid + 256] = (float4)(0, 0, 0, 0);
     }
+}
+
+inline void a_global_to_local_vectorizeT(const __global float4* restrict agm,
+                                        __local float4* alm, const int a_offset,
+                                        const int a_ld, const int kwg,
+                                        const int a_transpose, const int mgrid,
+                                        const int lid, const int kSizeM,
+                                        const int kSizeK) {
+    // Suppose a_ld % J_VW == 0 && a_offset % J_VW == 0
+    // Suppose J_WGDK = 16 and J_MDIMCD * J_NDIMCD = 256
+    // So that there are 2 * 256 float4 in alm.
+    // Suppose that idk < kSizeK
+    int idm = mgrid * J_WGDM + lid / 4;
+    int idk = kwg + lid % 4 * J_VW;
+    int agm_base = (idk + idm * a_ld + a_offset) / J_VW;
+    int alm_base = (lid / 4) + (lid % 4 * 4) * J_WGDM;
+    __private float4 tmp;
+    if (idm < kSizeM) {
+        tmp = agm[agm_base];
+    } else {
+        tmp = (float4)(0, 0, 0, 0);
+    }
+    ((float*)alm)[alm_base] = tmp.x;
+    alm_base += J_WGDM;
+    ((float*)alm)[alm_base] = tmp.y;
+    alm_base += J_WGDM;
+    ((float*)alm)[alm_base] = tmp.z;
+    alm_base += J_WGDM;
+    ((float*)alm)[alm_base] = tmp.w;
+
+    if (idm + J_WGDM / 2 < kSizeM) {
+        tmp = agm[agm_base + 16 * a_ld]; // J_WGDM / 2 / J_VW = 16
+    } else {
+        tmp = (float4)(0, 0, 0, 0);
+    }
+    alm_base += J_WGDM / 2;
+    ((float*)alm)[alm_base] = tmp.w;
+    alm_base -= J_WGDM;
+    ((float*)alm)[alm_base] = tmp.z;
+    alm_base -= J_WGDM;
+    ((float*)alm)[alm_base] = tmp.y;
+    alm_base -= J_WGDM;
+    ((float*)alm)[alm_base] = tmp.x;
 }
 
 inline void b_global_to_local_scalarT(const __global float* restrict bgm,
