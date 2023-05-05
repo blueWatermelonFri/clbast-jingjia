@@ -658,7 +658,7 @@ StatusCode Convgemm(const KernelMode kernel_mode,
                     const cl_mem im_buffer, const size_t im_offset,
                     const cl_mem kernel_buffer, const size_t kernel_offset,
                     cl_mem result_buffer, const size_t result_offset,
-                    cl_command_queue* queue, cl_event* event = nullptr);
+                    cl_command_queue* queue, cl_event* event = nullptr, const int is_direct = 1);
 
 // Batched version of AXPY: SAXPYBATCHED/DAXPYBATCHED/CAXPYBATCHED/ZAXPYBATCHED/HAXPYBATCHED
 template <typename T>

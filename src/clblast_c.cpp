@@ -3772,7 +3772,7 @@ CLBlastStatusCode CLBlastSconvgemm(const CLBlastKernelMode kernel_mode,
                                    const cl_mem im_buffer, const size_t im_offset,
                                    const cl_mem kernel_buffer, const size_t kernel_offset,
                                    cl_mem result_buffer, const size_t result_offset,
-                                   cl_command_queue* queue, cl_event* event) {
+                                   cl_command_queue* queue, cl_event* event, const int is_direct) {
   try {
     return static_cast<CLBlastStatusCode>(
       clblast::Convgemm<float>(static_cast<clblast::KernelMode>(kernel_mode),
@@ -3780,7 +3780,7 @@ CLBlastStatusCode CLBlastSconvgemm(const CLBlastKernelMode kernel_mode,
                                im_buffer, im_offset,
                                kernel_buffer, kernel_offset,
                                result_buffer, result_offset,
-                               queue, event)
+                               queue, event, is_direct)
     );
   } catch (...) { return static_cast<CLBlastStatusCode>(clblast::DispatchExceptionForC()); }
 }

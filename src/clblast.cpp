@@ -2309,10 +2309,11 @@ StatusCode Convgemm(const KernelMode kernel_mode,
                     const cl_mem im_buffer, const size_t im_offset,
                     const cl_mem kernel_buffer, const size_t kernel_offset,
                     cl_mem result_buffer, const size_t result_offset,
-                    cl_command_queue* queue, cl_event* event) {
+                    cl_command_queue* queue, cl_event* event, const int is_direct) {
   try {
     auto queue_cpp = Queue(*queue);
-    auto routine = Xconvgemm<T>(queue_cpp, event);
+    auto routine = (is_direct == 1? Xconvgemm<T>(queue_cpp, event):
+      Xconvgemm<T>(queue_cpp, event, "CONVGEMM", Xconvgemm<T>::ConvGemmMethod::kWithIm2Col)); //Xconvgemm<T>(queue_cpp, event);
     routine.DoConvgemm(kernel_mode,
                        channels, height, width, kernel_h, kernel_w, pad_h, pad_w, stride_h, stride_w, dilation_h, dilation_w, num_kernels, batch_count,
                        Buffer<T>(im_buffer), im_offset,
@@ -2326,19 +2327,19 @@ template StatusCode PUBLIC_API Convgemm<float>(const KernelMode,
                                                const cl_mem, const size_t,
                                                const cl_mem, const size_t,
                                                cl_mem, const size_t,
-                                               cl_command_queue*, cl_event*);
+                                               cl_command_queue*, cl_event*, const int);
 template StatusCode PUBLIC_API Convgemm<double>(const KernelMode,
                                                 const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t,
                                                 const cl_mem, const size_t,
                                                 const cl_mem, const size_t,
                                                 cl_mem, const size_t,
-                                                cl_command_queue*, cl_event*);
+                                                cl_command_queue*, cl_event*, const int);
 template StatusCode PUBLIC_API Convgemm<half>(const KernelMode,
                                               const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t,
                                               const cl_mem, const size_t,
                                               const cl_mem, const size_t,
                                               cl_mem, const size_t,
-                                              cl_command_queue*, cl_event*);
+                                              cl_command_queue*, cl_event*, const int);
 
 // Batched version of AXPY: SAXPYBATCHED/DAXPYBATCHED/CAXPYBATCHED/ZAXPYBATCHED/HAXPYBATCHED
 template <typename T>
