@@ -206,8 +206,8 @@ void Xgemm<float>::DoGemm(const Layout layout,
   const int MDIMCD = 16;
   const int NDIMCD = 16;
   // Computes the global and local thread sizes
-  const auto m_ceiled = Ceil(m, WGDM);
-  const auto n_ceiled = Ceil(n, WGDN);
+  const auto m_ceiled = Ceil(m_, WGDM);
+  const auto n_ceiled = Ceil(n_, WGDN);
   const auto global = std::vector<size_t>{
       (m_ceiled * MDIMCD) / WGDM,
       (n_ceiled * NDIMCD) / WGDN

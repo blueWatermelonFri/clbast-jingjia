@@ -80,6 +80,7 @@ inline void a_global_to_local_scalarT(const __global float* restrict agm,
             tmp.z = agm[agm_base];
             agm_base ++;
             tmp.w = agm[agm_base];
+            agm_base -= 3;
         } else {
             tmp.x = agm[agm_base];
             agm_base ++;
@@ -91,6 +92,8 @@ inline void a_global_to_local_scalarT(const __global float* restrict agm,
             agm_base ++;
             idk ++;
             tmp.w = (idk < kSizeK) ? agm[agm_base] : 0;
+            idk -= 3;
+            agm_base -= 3;
         }
     } else {
         tmp = (float4)(0, 0, 0, 0);
@@ -104,8 +107,7 @@ inline void a_global_to_local_scalarT(const __global float* restrict agm,
     ((float*)alm)[alm_base] = tmp.w;
 
     idm += J_WGDM / 2;
-    agm_base += 16 * a_ld; // J_WGDM / 2 / J_VW = 16
-    agm_base -= 4;
+    agm_base += 64 * a_ld; // J_WGDM / 2 = 64
     if (idk < kSizeK && idm < kSizeM) {
         if (idk + 4 < kSizeK) { 
             tmp.x = agm[agm_base];
@@ -275,6 +277,7 @@ inline void b_global_to_local_scalarN(const __global float* restrict bgm,
             tmp.z = bgm[bgm_base];
             bgm_base ++;
             tmp.w = bgm[bgm_base];
+            bgm_base -= 3;
         } else {
             tmp.x = bgm[bgm_base];
             bgm_base ++;
@@ -286,6 +289,8 @@ inline void b_global_to_local_scalarN(const __global float* restrict bgm,
             bgm_base ++;
             idk ++;
             tmp.w = (idk < kSizeK) ? bgm[bgm_base] : 0;
+            idk -= 3;
+            bgm_base -= 3;
         }
     } else {
         tmp = (float4)(0, 0, 0, 0);
@@ -299,8 +304,7 @@ inline void b_global_to_local_scalarN(const __global float* restrict bgm,
     ((float*)blm)[blm_base] = tmp.w;
 
     idn += J_WGDN / 2;
-    bgm_base += 16 * b_ld; // J_WGDN / 2 / J_VW = 16
-    bgm_base -= 4;
+    bgm_base += 64 * b_ld; // J_WGDN / 2 = 64
     if (idk < kSizeK && idn < kSizeN) {
         if (idk + 4 < kSizeK) { 
             tmp.x = bgm[bgm_base];
