@@ -43,7 +43,11 @@ Xgemm<T>::Xgemm(Queue &queue, EventPointer event, const std::string &name):
     , // separated in multiple parts to prevent C1091 in MSVC 2013
     #include "../../kernels/level3/xgemm_part3.opencl"
     #include "../../kernels/level3/xgemm_part4.opencl"
+    #include "../../kernels/level3/sgemm_common.opencl"
     #include "../../kernels/level3/sgemm_nt.opencl"
+    #include "../../kernels/level3/sgemm_nn.opencl"
+    #include "../../kernels/level3/sgemm_tt.opencl"
+    #include "../../kernels/level3/sgemm_tn.opencl"
     }) {
 }
 
@@ -135,61 +139,83 @@ void Xgemm<float>::DoGemm(const Layout layout,
   TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
   TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
 
-  // Selects which version of GEMM to run
-  if (a_transpose == Transpose::kNo && b_transpose == Transpose::kYes && layout == Layout::kColMajor) {
-    // Run sgemm kernel optimized for JM9200
-    auto kernel = Kernel(program_, "sgemm_directNTN");
-
-    // Sets the kernel arguments
-    kernel.SetArgument(0, static_cast<int>(m));
-    kernel.SetArgument(1, static_cast<int>(n));
-    kernel.SetArgument(2, static_cast<int>(k));
-    kernel.SetArgument(3, GetRealArg(alpha));
-    kernel.SetArgument(4, GetRealArg(beta));
-    kernel.SetArgument(5, a_buffer());
-    kernel.SetArgument(6, static_cast<int>(a_offset));
-    kernel.SetArgument(7, static_cast<int>(a_ld));
-    kernel.SetArgument(8, b_buffer());
-    kernel.SetArgument(9, static_cast<int>(b_offset));
-    kernel.SetArgument(10, static_cast<int>(b_ld));
-    kernel.SetArgument(11, c_buffer());
-    kernel.SetArgument(12, static_cast<int>(c_offset));
-    kernel.SetArgument(13, static_cast<int>(c_ld));
-    kernel.SetArgument(14, static_cast<int>(0));
-    kernel.SetArgument(15, static_cast<int>(1));
-    kernel.SetArgument(16, static_cast<int>(0));
-    kernel.SetArgument(17, static_cast<int>(a_conjugate));
-    kernel.SetArgument(18, static_cast<int>(b_conjugate));
-
-    // Sets the tile sizes
-    const int WGDM = 128;
-    const int WGDN = 128;
-    const int MDIMCD = 16;
-    const int NDIMCD = 16;
-    // Computes the global and local thread sizes
-    const auto m_ceiled = Ceil(m, WGDM);
-    const auto n_ceiled = Ceil(n, WGDN);
-    const auto global = std::vector<size_t>{
-        (m_ceiled * MDIMCD) / WGDM,
-        (n_ceiled * NDIMCD) / WGDN
-    };
-    const auto local = std::vector<size_t>{MDIMCD, NDIMCD};
-
-    // Launches the kernel
-    RunKernel(kernel, queue_, device_, global, local, event_);
-  } else if (do_gemm_direct) { // for small sizes (single kernel)
-    GemmDirect(m, n, k, alpha,
-               a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, beta,
-               c_buffer, c_offset, c_ld,
-               a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate);
-  } else { // for larger sizes (pre/post-processing plus a very fast kernel)
-    GemmIndirect(m, n, k, alpha,
-                 a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, beta,
-                 c_buffer, c_offset, c_ld,
-                 a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
-                 a_one, a_two, b_one, b_two, c_one, c_two,
-                 temp_buffer, temp_buffer_provided);
+  // Process the layout parameter
+  auto m_ = m;
+  auto n_ = n;
+  auto a_buffer_ = a_buffer;
+  auto b_buffer_ = b_buffer;
+  auto a_offset_ = a_offset;
+  auto b_offset_ = b_offset;
+  auto a_ld_ = a_ld;
+  auto b_ld_ = b_ld;
+  auto a_transpose_ = a_transpose;
+  auto b_transpose_ = b_transpose;
+  auto a_conjugate_ = a_conjugate;
+  auto b_conjugate_ = b_conjugate;
+  if (layout == Layout::kRowMajor) {
+    std::swap(m_, n_);
+    std::swap(a_buffer_, b_buffer_);
+    std::swap(a_offset_, b_offset_);
+    std::swap(a_ld_, b_ld_);
+    std::swap(a_transpose_, b_transpose_);
+    std::swap(a_conjugate_, b_conjugate_);
   }
+
+  // Selects which version of GEMM to run
+  // Run sgemm kernel optimized for JM9200
+  std::string kernel_name;
+  if (a_transpose_ == Transpose::kYes) {
+    if (b_transpose_ == Transpose::kYes) {
+      kernel_name = "sgemm_directTTN";
+    } else {
+      kernel_name = "sgemm_directTNN";
+    }
+  } else {
+    if (b_transpose_ == Transpose::kYes) {
+      kernel_name = "sgemm_directNTN";
+    } else {
+      kernel_name = "sgemm_directNNN";
+    }
+  }
+  auto kernel = Kernel(program_, kernel_name);
+
+  // Sets the kernel arguments
+  kernel.SetArgument(0, static_cast<int>(m_));
+  kernel.SetArgument(1, static_cast<int>(n_));
+  kernel.SetArgument(2, static_cast<int>(k));
+  kernel.SetArgument(3, GetRealArg(alpha));
+  kernel.SetArgument(4, GetRealArg(beta));
+  kernel.SetArgument(5, a_buffer_());
+  kernel.SetArgument(6, static_cast<int>(a_offset_));
+  kernel.SetArgument(7, static_cast<int>(a_ld_));
+  kernel.SetArgument(8, b_buffer_());
+  kernel.SetArgument(9, static_cast<int>(b_offset_));
+  kernel.SetArgument(10, static_cast<int>(b_ld_));
+  kernel.SetArgument(11, c_buffer());
+  kernel.SetArgument(12, static_cast<int>(c_offset));
+  kernel.SetArgument(13, static_cast<int>(c_ld));
+  kernel.SetArgument(14, static_cast<int>(a_transpose_));
+  kernel.SetArgument(15, static_cast<int>(b_transpose_));
+  kernel.SetArgument(16, static_cast<int>(0));
+  kernel.SetArgument(17, static_cast<int>(a_conjugate_));
+  kernel.SetArgument(18, static_cast<int>(b_conjugate_));
+
+  // Sets the tile sizes
+  const int WGDM = 128;
+  const int WGDN = 128;
+  const int MDIMCD = 16;
+  const int NDIMCD = 16;
+  // Computes the global and local thread sizes
+  const auto m_ceiled = Ceil(m_, WGDM);
+  const auto n_ceiled = Ceil(n_, WGDN);
+  const auto global = std::vector<size_t>{
+      (m_ceiled * MDIMCD) / WGDM,
+      (n_ceiled * NDIMCD) / WGDN
+  };
+  const auto local = std::vector<size_t>{MDIMCD, NDIMCD};
+
+  // Launches the kernel
+  RunKernel(kernel, queue_, device_, global, local, event_);
 }
 
 // =================================================================================================
