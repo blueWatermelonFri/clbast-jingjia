@@ -71,6 +71,7 @@ private:
 typedef std::tuple<RawPlatformID, Precision, std::string, std::string> BinaryKey;
 typedef std::tuple<const RawPlatformID &, const Precision &, const std::string &, const std::string &> BinaryKeyRef;
 
+
 typedef Cache<BinaryKey, std::string> BinaryCache;
 
 extern template class Cache<BinaryKey, std::string>;
@@ -102,6 +103,29 @@ typedef Cache<DatabaseKey, Database> DatabaseCache;
 extern template class Cache<DatabaseKey, Database>;
 extern template Database DatabaseCache::Get(const DatabaseKeyRef &, bool *) const;
 
+
+
+
+// The key struct for the cache of compiled OpenCL binaries (device name and platform-dependent)
+// Order of fields: precision, routine_name, device_name, option str(smaller fields first)
+typedef std::tuple<RawPlatformID, Precision, std::string, std::string, std::string> OptionBinaryKey;
+typedef std::tuple<const RawPlatformID &, const Precision &, const std::string &, const std::string &, const std::string&> OptionBinaryKeyRef;
+
+typedef Cache<OptionBinaryKey, std::string> OptionBinaryCache;
+
+extern template class Cache<OptionBinaryKey, std::string>;
+extern template std::string BinaryCache::Get(const OptionBinaryKeyRef &, bool *) const;
+
+
+// The key struct for the cache of compiled OpenCL programs (context-dependent)
+// Order of fields: context, device_id, precision, routine_name (smaller fields first)
+typedef std::tuple<RawContext, RawDeviceID, Precision, std::string, std::string> OptionProgramKey;
+typedef std::tuple<const RawContext &, const RawDeviceID &, const Precision &, const std::string &, const std::string &> OptionProgramKeyRef;
+
+typedef Cache<OptionProgramKey, std::shared_ptr<Program>> OptionProgramCache;
+
+extern template class Cache<OptionProgramKey, std::shared_ptr<Program>>;
+extern template std::shared_ptr<Program> ProgramCache::Get(const OptionProgramKeyRef &, bool *) const;
 // =================================================================================================
 } // namespace clblast
 
