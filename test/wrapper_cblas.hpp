@@ -487,6 +487,7 @@ void cblasXamax(const size_t n,
              imax_buffer_bis, imax_offset,
              x_buffer_bis, x_offset, x_inc);
   FloatToHalfBuffer(imax_buffer, imax_buffer_bis);
+  reinterpret_cast<float*>(&imax_buffer[0])[0] = imax_buffer_bis[0];
 }
 
 // =================================================================================================

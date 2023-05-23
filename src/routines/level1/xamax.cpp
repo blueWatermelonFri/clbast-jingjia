@@ -24,6 +24,7 @@ template <typename T>
 Xamax<T>::Xamax(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xdot"}, PrecisionValue<T>(), {}, {
     #include "../../kernels/level1/xamax.opencl"
+    #include "../../kernels/level1/xamax_faster.opencl"
     }) {
 }
 
@@ -42,12 +43,46 @@ void Xamax<T>::DoAmax(const size_t n,
   TestVectorX(n, x_buffer, x_offset, x_inc);
   TestVectorIndex(1, imax_buffer, imax_offset);
 
+  std::vector<std::string> kernel_names(2);
+  std::vector<size_t> kernel_param(2);//{wgs1, wgs2}
+  bool optimization = false;
+  if(x_inc == 1) optimization = true;
+
+  if(optimization) {
+    switch(Routine::precision_) {
+      case Precision::kHalf:
+        if(n >= 16384) {//16K;
+          kernel_names = {"Xamax_VEC16", "XamaxEpilogue_WARP"};
+          kernel_param = {256, 32};
+        } else optimization = false;
+        break;
+      case Precision::kSingle:     
+        if(n >= 16384) {//16K;
+          kernel_names = {"Xamax_VEC8", "XamaxEpilogue_WARP"};
+          kernel_param = {512, 32};
+        } else optimization = false;
+        break;
+      case Precision::kComplexSingle:
+        if(n >= 16384) {//16K;
+          kernel_names = {"Xamax_VEC8", "XamaxEpilogue_WARP"};
+          kernel_param = {256, 32};
+        } else optimization = false;
+        break;
+      default:
+        optimization = false; break;
+    }
+  }
+
+  if(!optimization) {
+    kernel_names = {"Xamax", "XamaxEpilogue"};
+    kernel_param = {db_["WGS1"], db_["WGS2"]};
+  }
   // Retrieves the Xamax kernels from the compiled binary
-  auto kernel1 = Kernel(program_, "Xamax");
-  auto kernel2 = Kernel(program_, "XamaxEpilogue");
+  auto kernel1 = Kernel(program_, kernel_names[0]);
+  auto kernel2 = Kernel(program_, kernel_names[1]);
 
   // Creates the buffer for intermediate values
-  auto temp_size = 2*db_["WGS2"];
+  auto temp_size = 2*kernel_param[1];
   auto temp_buffer1 = Buffer<T>(context_, temp_size);
   auto temp_buffer2 = Buffer<unsigned int>(context_, temp_size);
 
@@ -63,8 +98,8 @@ void Xamax<T>::DoAmax(const size_t n,
   auto eventWaitList = std::vector<Event>();
 
   // Launches the main kernel
-  auto global1 = std::vector<size_t>{db_["WGS1"]*temp_size};
-  auto local1 = std::vector<size_t>{db_["WGS1"]};
+  auto global1 = std::vector<size_t>{kernel_param[0]*temp_size};
+  auto local1 = std::vector<size_t>{kernel_param[0]};
   auto kernelEvent = Event();
   RunKernel(kernel1, queue_, device_, global1, local1, kernelEvent.pointer());
   eventWaitList.push_back(kernelEvent);
@@ -76,8 +111,8 @@ void Xamax<T>::DoAmax(const size_t n,
   kernel2.SetArgument(3, static_cast<int>(imax_offset));
 
   // Launches the epilogue kernel
-  auto global2 = std::vector<size_t>{db_["WGS2"]};
-  auto local2 = std::vector<size_t>{db_["WGS2"]};
+  auto global2 = std::vector<size_t>{kernel_param[1]};
+  auto local2 = std::vector<size_t>{kernel_param[1]};
   RunKernel(kernel2, queue_, device_, global2, local2, event_, eventWaitList);
 }
 
