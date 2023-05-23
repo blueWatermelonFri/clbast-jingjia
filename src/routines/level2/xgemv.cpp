@@ -138,7 +138,7 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
     }
 
     WGSX = 0; WGSY = 0;
-    if     (n_real <= 256)   { WGSX =  4; WGSY = 16; }
+    if     (n_real <= 256)   { WGSX =  1; WGSY = 64; }
     else if(n_real <= 1024)  { WGSX =  4; WGSY = 16; }
     else if(n_real <= 4096)  { WGSX =  4; WGSY = 16; }
     else                     { WGSX = 32; WGSY = 16; }
