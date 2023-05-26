@@ -126,5 +126,14 @@ template void ProgramCache::RemoveBySubset<1, 2>(const ProgramKey &); // precisi
 template class Cache<DatabaseKey, Database>;
 template Database DatabaseCache::Get(const DatabaseKeyRef &, bool *) const;
 
+
+template class Cache<OptionBinaryKey, std::string>;
+template std::string OptionBinaryCache::Get(const OptionBinaryKeyRef &, bool *) const;
+
+// =================================================================================================
+
+template class Cache<OptionProgramKey, std::shared_ptr<Program>>;
+template std::shared_ptr<Program> OptionProgramCache::Get(const OptionProgramKeyRef &, bool *) const;
+//template void OptionProgramCache::RemoveBySubset<1, 2>(const OptionProgramKey &); // precision and routine name
 // =================================================================================================
 } // namespace clblast
