@@ -51,7 +51,7 @@ public:
               const size_t x_offset, const size_t x_inc);
 
   // Performs forward or backward substitution on a small triangular matrix
-#if CLBLAST_XTRSV_OPT == CLBLAST_XTRSV_OPT_ORIGIN  
+#if CLBLAST_XTRSV_OPT == CLBLAST_XTRSV_OPT_ORIGIN
   void Substitution(const Layout layout, const Triangle triangle,
                     const Transpose a_transpose, const Diagonal diagonal,
                     const size_t n, const Buffer<T> &a_buffer,
@@ -76,6 +76,7 @@ public:
                     const size_t b_inc, const Buffer<T> &x_buffer,
                     const size_t offset_x, const size_t x_inc,
                     EventPointer event, int i);
+  std::vector<Event> eventWaitList_;
 #endif
 };
 
