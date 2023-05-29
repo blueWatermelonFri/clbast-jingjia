@@ -48,6 +48,8 @@ void XgemvCol(const int m, const int n,
   const int lid = lidX * WGSY + lidY;
   const int work_m_upper = (gidX + 1) * VEC_SIZE;
 
+  const int iLim = kl + ku + 1;
+
   // Local memory for the vector X
   __local real xlm[WPL];
 
@@ -76,7 +78,16 @@ void XgemvCol(const int m, const int n,
       for (int kwp = lidY; kwp < real_WPL; kwp += WGSY) {
         // The multiply-add function (not rotated)
         const int k = kblock + kwp;
-        realV avec = agm_v[(a_ld / VEC_SIZE) * k + gidX + (a_offset / VEC_SIZE)];
+
+        #if defined(ROUTINE_GBMV)
+          int i = ku + gidX - k;
+          if(i < 0 || i >= iLim)
+            continue;
+        #else
+          int i = gidX;
+        #endif
+
+        realV avec = agm_v[(a_ld / VEC_SIZE) * k + i + (a_offset / VEC_SIZE)];
 
         #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
@@ -159,6 +170,8 @@ __kernel void XgemvRow(const int m, const int n,
 
   const int cur_m = group_id * WGSY + lid_y;
 
+  const int iLim = kl + ku + 1;
+
   #pragma promote_to_registers
   realV acc;
   #if VEC_SIZE == 1
@@ -196,10 +209,20 @@ __kernel void XgemvRow(const int m, const int n,
       const int tile_loops = REAL_WPL/VEC_SIZE;
       for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
+        int k = cur_m;
+        
+        #if defined(ROUTINE_GBMV)
+          int i = ku + (begin_n + cur_n) - k;
+          if(i < 0 || i >= iLim)
+            continue;
+        #else
+          int i = begin_n + cur_n;
+        #endif
+
         #if VEC_SIZE == 1
-          MultiplyAdd(acc, agm_v[cur_m * a_ld / VEC_SIZE + (begin_n + cur_n) + (a_offset / VEC_SIZE)], local_x[cur_n]);
+          MultiplyAdd(acc, agm_v[k * a_ld / VEC_SIZE + i + (a_offset / VEC_SIZE)], local_x[cur_n]);
         #elif VEC_SIZE == 4
-          MultiplyAddV(acc, agm_v[cur_m * a_ld / VEC_SIZE + (begin_n + cur_n) + (a_offset / VEC_SIZE)], local_x[cur_n]);
+          MultiplyAddV(acc, agm_v[k * a_ld / VEC_SIZE + i + (a_offset / VEC_SIZE)], local_x[cur_n]);
         #endif
       }
 
