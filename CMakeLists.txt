@@ -255,6 +255,10 @@ set(SOURCES
   src/tuning/configurations.cpp
   src/kernels/level3/cgemm/RuntimeAssertion.cpp
   src/kernels/level3/cgemm/ICGEMMKernel.cpp
+  src/kernels/level3/cgemm/CGEMM_NN.cpp
+  src/kernels/level3/cgemm/CGEMM_NT.cpp
+  src/kernels/level3/cgemm/CGEMM_TN.cpp
+  src/kernels/level3/cgemm/CGEMM_TT.cpp
 )
 set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual Studio
   include/clblast_half.h
