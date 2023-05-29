@@ -253,6 +253,8 @@ set(SOURCES
   src/routine.cpp
   src/routines/levelx/xinvert.cpp  # only source, don't include it as a test
   src/tuning/configurations.cpp
+  src/kernels/level3/cgemm/RuntimeAssertion.cpp
+  src/kernels/level3/cgemm/ICGEMMKernel.cpp
 )
 set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual Studio
   include/clblast_half.h
@@ -279,6 +281,8 @@ set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual
   src/tuning/configurations.hpp
   src/tuning/tuning.hpp
   src/tuning/routines/routine_tuner.hpp
+  src/kernels/level3/cgemm/RuntimeAssertion.hpp
+  src/kernels/level3/cgemm/ICGEMMKernel.hpp
 )
 if(OPENCL)
   set(SOURCES ${SOURCES} src/clblast.cpp src/clblast_c.cpp src/tuning/tuning_api.cpp)
