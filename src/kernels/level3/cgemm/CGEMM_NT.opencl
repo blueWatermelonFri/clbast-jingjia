@@ -54,22 +54,6 @@ static const char *CGEMMNTSource = R"(
 
 #define V4Offset(m) ((m) / 2)
 
-__kernel void CompareData(__global const float2 *ma, __global const float2 *mb, const long count)
-{
-	const long myid = get_global_id(0);
-	const long total = get_global_size(0);
-	for (long i = myid; i < count; i += total) {
-		long re_a = (long)ma[i].x;
-		long re_b = (long)mb[i].x;
-		long im_a = (long)ma[i].y;
-		long im_b = (long)mb[i].y;
-
-		if (re_a != re_b || im_a != im_b) {
-			printf("val[%ld] = ker{ %ld, %ld } <--> ref{ %ld, %ld }\n", i, re_a, im_a, re_b, im_b);
-			return;
-		}
-	}
-}
 
 __kernel void KernelCGEMM_PackedAlignedOpt(
 	///////////////////////////////////

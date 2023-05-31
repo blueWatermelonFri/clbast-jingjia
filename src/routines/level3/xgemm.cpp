@@ -18,6 +18,23 @@
 
 #include "../../kernels/level3/cgemm/ICGEMMKernel.hpp"
 
+struct cgemm_arg_t
+{
+  int m;
+  int n;
+  int k;
+  int lda;
+  int ldb;
+  int ldc;
+  std::complex<float> alpha;
+  std::complex<float> beta;
+  const char *kname;
+  long bx;
+  long by;
+};
+
+cgemm_arg_t cargs;
+
 namespace clblast
 {
   // =================================================================================================
@@ -51,7 +68,9 @@ namespace clblast
 #include "../../kernels/level3/sgemm_tt.opencl"
 #include "../../kernels/level3/sgemm_tn.opencl"
                                                                                                                     , // CGEMM
-                                                                                                                    ICGEMMKernel::GetKernel<Transpose::kNo, Transpose::kYes>().GetCLSource()})
+                                                                                                                    ICGEMMKernel::GetKernel<Transpose::kNo, Transpose::kYes>().GetCLSource(), ICGEMMKernel::GetKernel<Transpose::kNo, Transpose::kNo>().GetCLSource(), ICGEMMKernel::GetKernel<Transpose::kYes, Transpose::kNo>().GetCLSource(), ICGEMMKernel::GetKernel<Transpose::kYes, Transpose::kYes>().GetCLSource()
+
+                                                                                                                })
   {
   }
 
@@ -179,6 +198,28 @@ namespace clblast
                              const Buffer<float2> &c_buffer, const size_t c_offset, const size_t c_ld,
                              const Buffer<float2> &temp_buffer, const bool temp_buffer_provided)
   {
+    // Two methods to choose from, select which one to run
+    const auto do_gemm_direct = UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+    const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+    // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+    bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+    size_t a_one, a_two, b_one, b_two, c_one, c_two;
+    ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                     a_one, a_two, b_one, b_two, c_one, c_two,
+                     a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                     gemm_kernel_id);
+
+    // Tests three matrices (A, B, C) for validity, first from a perspective of the OpenCL buffers and
+    // their sizes, and then from a perspective of parameter values (e.g. m, n, k). Tests whether the
+    // OpenCL buffers are valid and non-zero and whether the OpenCL buffers have sufficient storage
+    // space. Also tests that the leading dimensions of:
+    //    matrix A cannot be less than K when rotated, or less than M when not-rotated
+    //    matrix B cannot be less than N when rotated, or less than K when not-rotated
+    //    matrix C cannot be less than N when rotated, or less than M when not-rotated
+    TestMatrixA(a_one, a_two, a_buffer, a_offset, a_ld);
+    TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
+    TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
 
     if (layout == Layout::kColMajor)
     {
@@ -188,7 +229,6 @@ namespace clblast
               layout, a_transpose, b_transpose, m, n, k, a_ld, b_ld, c_ld, a_offset, b_offset, c_offset))
       {
         auto kernel = Kernel(program_, kername);
-
         int args = 0;
         kernel.SetArgument(args++, (int)m);
         kernel.SetArgument(args++, (int)n);
@@ -206,9 +246,29 @@ namespace clblast
         kernel.SetArgument(args++, alpha.imag());
         kernel.SetArgument(args++, beta.real());
         kernel.SetArgument(args++, beta.imag());
-        ////////////////////////
+
+        /*
+                if (m == 7 && n == 1025 && k == 7)
+                {
+                  std::printf("SET KSIP \n");
+                  kernel.SetArgument(args++, 1);
+                }
+                else
+                {
+                  ////////////////////////
+                  kernel.SetArgument(args++, 0);
+                  ///////////////////////
+                }
+        */
+
         kernel.SetArgument(args++, 0);
-        ///////////////////////
+        cargs.m = m;
+        cargs.n = n;
+        cargs.k = k;
+        cargs.lda = a_ld;
+        cargs.ldb = b_ld;
+        cargs.ldc = c_ld;
+        cargs.kname = kername;
 
         const int cmem_phase = (beta != float2{0, 0});
         const int alpha_phase = (alpha != float2{1, 0});
@@ -219,14 +279,22 @@ namespace clblast
         kernel.SetArgument(args++, beta_phase);
         kernel.SetArgument(args++, compute_phase);
 
-        const auto block_count = kertype.GetBlockCount(m, n, k);
+        const auto global_dim = kertype.GetGlobalDim(m, n, k);
         const auto block_dim = kertype.GetBlockDim(m, n, k);
 
+        auto block_count = kertype.GetBlockCount(m, n, k);
+        cargs.bx = global_dim[0];
+        cargs.by = global_dim[1];
+        /*
+                std::printf(
+                  "kernale [%ld,%ld,%ld] [%ld,%ld]x[%ld,%ld]= %s\n",
+                  m, n, k, block_count[0], block_count[1], block_dim[0], block_dim[1],
+                  kername);
+        */
         RunKernel(
             kernel, queue_, device_,
             std::vector<size_t>{
-                block_count[0] * block_dim[0],
-                block_count[1] * block_dim[1]},
+                global_dim[0], global_dim[1]},
             std::vector<size_t>{
                 block_dim[0], block_dim[1]},
             event_);

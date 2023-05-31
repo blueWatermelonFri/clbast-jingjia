@@ -24,9 +24,21 @@ std::array<size_t, 3> ICGEMMKernel::GetBlockDim(const size_t m, const size_t n, 
     RuntimeContract rtc;
     rtc.Assert(m > 0 && n > 0 && k > 0, "invalid [m,n,k = %ld,%ld,%ld]", m, n, k);
     return {
-        CeilDiv(m, this->GetThreadingDx()),
-        CeilDiv(n, this->GetThreadingDy()),
+        this->GetThreadingDx(),
+        this->GetThreadingDy(),
         1};
+}
+
+std::array<size_t, 3> ICGEMMKernel::GetGlobalDim(const size_t m, const size_t n, const size_t k)
+{
+    auto block_dim = GetBlockDim(m, n, k);
+    auto block_count = GetBlockCount(m, n, k);
+
+    return {
+        block_dim[0] * block_count[0],
+        block_dim[1] * block_count[1],
+        1
+    };
 }
 
 template <Transpose Ta>

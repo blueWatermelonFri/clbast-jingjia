@@ -1,4 +1,4 @@
-#include "CGEMM_NT.opencl"
+#include "CGEMM_TN.opencl"
 
 #include "ICGEMMKernel.hpp"
 #include "RuntimeAssertion.hpp"
@@ -62,7 +62,7 @@ namespace
 
         virtual size_t GetBlockingDk() override
         {
-            return CGEMM_NT_LBSizeDK;
+            return CGEMM_NT_LBSizeDK; 
         }
 
         virtual size_t GetThreadingDx() override
@@ -76,7 +76,7 @@ namespace
 
         virtual const char *GetCLSource() override
         {
-            return CGEMMNTSource;
+            return CGEMMTNSource;
         }
     };
 

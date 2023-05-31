@@ -6,7 +6,7 @@ using namespace utility;
 
 
 
-#include "CGEMM_NT.opencl"
+#include "CGEMM_TT.opencl"
 
 #include "ICGEMMKernel.hpp"
 #include "RuntimeAssertion.hpp"
@@ -61,30 +61,30 @@ namespace
 
         virtual size_t GetBlockingDx() override
         {
-            return CGEMM_NT_LBSizeDX;
+            return CGEMM_TT_LBSizeDX;
         }
         virtual size_t GetBlockingDy() override
         {
-            return CGEMM_NT_LBSizeDY;
+            return CGEMM_TT_LBSizeDY;
         }
 
         virtual size_t GetBlockingDk() override
         {
-            return CGEMM_NT_LBSizeDK;
+            return CGEMM_TT_LBSizeDK;
         }
 
         virtual size_t GetThreadingDx() override
         {
-            return CGEMM_NT_LThreadX;
+            return CGEMM_TT_LThreadX;
         }
         virtual size_t GetThreadingDy() override
         {
-            return CGEMM_NT_LThreadY;
+            return CGEMM_TT_LThreadY;
         }
 
         virtual const char *GetCLSource() override
         {
-            return CGEMMNTSource;
+            return CGEMMTTSource;
         }
     };
 
