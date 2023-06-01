@@ -210,7 +210,7 @@ const DatabaseEntry TransposeSingle = {
       kDeviceTypeAll, "default", {
         { "default", {
           { kDeviceNameDefault                                        , Params{ 8, 0, 1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-        } }, 
+        } },
       }
     },
   }
