@@ -247,19 +247,6 @@ namespace clblast
         kernel.SetArgument(args++, beta.real());
         kernel.SetArgument(args++, beta.imag());
 
-        /*
-                if (m == 7 && n == 1025 && k == 7)
-                {
-                  std::printf("SET KSIP \n");
-                  kernel.SetArgument(args++, 1);
-                }
-                else
-                {
-                  ////////////////////////
-                  kernel.SetArgument(args++, 0);
-                  ///////////////////////
-                }
-        */
 
         kernel.SetArgument(args++, 0);
         cargs.m = m;
@@ -279,6 +266,10 @@ namespace clblast
         kernel.SetArgument(args++, beta_phase);
         kernel.SetArgument(args++, compute_phase);
 
+        kernel.SetArgument(args++, kertype.GetAConjSign(a_transpose));
+        kernel.SetArgument(args++, kertype.GetBConjSign(b_transpose));
+
+        
         const auto global_dim = kertype.GetGlobalDim(m, n, k);
         const auto block_dim = kertype.GetBlockDim(m, n, k);
 

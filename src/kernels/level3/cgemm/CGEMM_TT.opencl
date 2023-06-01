@@ -56,22 +56,6 @@ static const char *CGEMMTTSource = R"(
 
 #define V4Offset(m) ((m) / 2)
 
-__kernel void CompareData(__global const float2 *ma, __global const float2 *mb, const long count)
-{
-	const long myid = get_global_id(0);
-	const long total = get_global_size(0);
-	for (long i = myid; i < count; i += total) {
-		long re_a = (long)ma[i].x;
-		long re_b = (long)mb[i].x;
-		long im_a = (long)ma[i].y;
-		long im_b = (long)mb[i].y;
-
-		if (re_a != re_b || im_a != im_b) {
-			printf("val[%ld] = ker{ %ld, %ld } <--> ref{ %ld, %ld }\n", i, re_a, im_a, re_b, im_b);
-			return;
-		}
-	}
-}
 
 __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 	///////////////////////////////////
@@ -87,8 +71,14 @@ __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 	////////////////////////////////
 	const int skip,
 	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
+
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -156,6 +146,7 @@ __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 		// Loop By K part
 		for (IdxGk = 0; IdxGk < k; IdxGk += LKBatch) {
 			// global to local
+
 			{
 				__private float4 reg_ma[LMNPart];
 				// load_T submatrix A (TIDX to contiguous dimension) (M)
@@ -163,6 +154,9 @@ __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 				int locma_offset = V4Offset(TIDMALy * lda + TIDMALx * 2);  // one float4 for each thread
 				reg_ma[0] = mat_a[glbma_offset + locma_offset + V4Offset(0 * lda)];
 				reg_ma[1] = mat_a[glbma_offset + locma_offset + V4Offset(32 * lda)];
+
+				reg_ma[0] = reg_ma[0] * ConjAdjustA;
+				reg_ma[1] = reg_ma[1] * ConjAdjustA;
 				// transpose to local A
 				float2 *dst_la0 = (float2 *)(&loc_ma[0][0][0]);
 				dst_la0[TIDMALy + TIDMALx * 2 * 32 + 00] = reg_ma[0].xy;
@@ -178,6 +172,8 @@ __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 				int locmb_offset = V4Offset(TIDLx * 2 + TIDLy * ldb);  // one float4 for each thread
 				reg_mb[0] = mat_b[glbmb_offset + locmb_offset + V4Offset(0)];
 				reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32)];
+				reg_mb[0] = reg_mb[0] * ConjAdjustB;
+				reg_mb[1] = reg_mb[1] * ConjAdjustB;
 				// direct to local B
 				loc_mb[0][TIDLy][TIDLx] = reg_mb[0];
 				loc_mb[1][TIDLy][TIDLx] = reg_mb[1];
@@ -327,8 +323,14 @@ __kernel void KernelCGEMM_TT_PackedAlignedNOTOpt(
 	////////////////////////////////
 	const int skip,
 	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
+
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -436,6 +438,10 @@ __kernel void KernelCGEMM_TT_PackedAlignedNOTOpt(
 				if (load_data.w) reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32)];
 				barrier(CLK_LOCAL_MEM_FENCE);
 
+				reg_ma[0] = reg_ma[0] * ConjAdjustA;
+				reg_ma[1] = reg_ma[1] * ConjAdjustA;
+				reg_mb[0] = reg_mb[0] * ConjAdjustB;
+				reg_mb[1] = reg_mb[1] * ConjAdjustB;
 				// commit to local
 				// transpose to local A
 				float2 *dst_la0 = (float2 *)(&loc_ma[0][0][0]);
@@ -623,8 +629,14 @@ __kernel void KernelCGEMM_TT_NOTPackedAlignedNOTOpt(
 	////////////////////////////////
 	const int skip,
 	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
+
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -749,6 +761,11 @@ __kernel void KernelCGEMM_TT_NOTPackedAlignedNOTOpt(
 				}
 				barrier(CLK_LOCAL_MEM_FENCE);
 
+
+				reg_ma[0] = reg_ma[0] * ConjAdjustA;
+				reg_ma[1] = reg_ma[1] * ConjAdjustA;
+				reg_mb[0] = reg_mb[0] * ConjAdjustB;
+				reg_mb[1] = reg_mb[1] * ConjAdjustB;
 				// transpose to local A
 				float2 *dst_la0 = (float2 *)(&loc_ma[0][0][0]);
 				dst_la0[TIDMALy + TIDMALx * 2 * 32 + 00] = reg_ma[0].xy;

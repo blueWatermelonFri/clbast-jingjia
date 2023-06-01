@@ -4,8 +4,6 @@
 using namespace clblast;
 using namespace utility;
 
-
-
 #include "CGEMM_TT.opencl"
 
 #include "ICGEMMKernel.hpp"
@@ -27,10 +25,11 @@ namespace
         {
             RuntimeContract rtc;
 
-            if(off_a || off_b || off_c) return nullptr;
+            if (off_a || off_b || off_c)
+                return nullptr;
 
-            rtc.EnsureExpect(a_transpose, Transpose::kYes);
-            rtc.EnsureExpect(b_transpose, Transpose::kYes);
+            rtc.EnsureAny(a_transpose, Transpose::kYes, Transpose::kConjugate);
+            rtc.EnsureAny(b_transpose, Transpose::kYes, Transpose::kConjugate);
 
             const auto blocked_m = (m % GetBlockingDx()) == 0;
             const auto blocked_n = (n % GetBlockingDy()) == 0;

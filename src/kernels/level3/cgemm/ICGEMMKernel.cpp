@@ -37,8 +37,7 @@ std::array<size_t, 3> ICGEMMKernel::GetGlobalDim(const size_t m, const size_t n,
     return {
         block_dim[0] * block_count[0],
         block_dim[1] * block_count[1],
-        1
-    };
+        1};
 }
 
 template <Transpose Ta>
@@ -48,7 +47,9 @@ static ICGEMMKernel &ChooseKernelByB(Transpose tb)
     switch (tb)
     {
     case Transpose::kYes:
+    case Transpose::kConjugate:
         return ICGEMMKernel::GetKernel<Ta, Transpose::kYes>();
+
     case Transpose::kNo:
         return ICGEMMKernel::GetKernel<Ta, Transpose::kNo>();
     default:
@@ -62,9 +63,12 @@ static ICGEMMKernel &ChooseKernelByA(Transpose ta, Transpose tb)
     switch (ta)
     {
     case Transpose::kYes:
+    case Transpose::kConjugate:
         return ChooseKernelByB<Transpose::kYes>(tb);
+
     case Transpose::kNo:
         return ChooseKernelByB<Transpose::kNo>(tb);
+
     default:
         rtc.EnumValueOutOfRange(ta, EnumClassName(Transpose));
     }
@@ -73,4 +77,13 @@ static ICGEMMKernel &ChooseKernelByA(Transpose ta, Transpose tb)
 ICGEMMKernel &ICGEMMKernel::GetKernel(Transpose ta, Transpose tb)
 {
     return ChooseKernelByA(ta, tb);
+}
+
+int ICGEMMKernel::GetAConjSign(Transpose ta)
+{
+    return ta == Transpose::kConjugate ? -1 : 1;
+}
+int ICGEMMKernel::GetBConjSign(Transpose tb)
+{
+    return tb == Transpose::kConjugate ? -1 : 1;
 }

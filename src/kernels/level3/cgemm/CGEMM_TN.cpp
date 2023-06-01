@@ -19,9 +19,10 @@ namespace
         {
             RuntimeContract rtc;
 
-            if(off_a || off_b || off_c) return nullptr;
+            if (off_a || off_b || off_c)
+                return nullptr;
 
-            rtc.EnsureExpect(a_transpose, Transpose::kYes);
+            rtc.EnsureAny(a_transpose, Transpose::kYes, Transpose::kConjugate);
             rtc.EnsureExpect(b_transpose, Transpose::kNo);
 
             const auto blocked_m = (m % GetBlockingDx()) == 0;
@@ -62,7 +63,7 @@ namespace
 
         virtual size_t GetBlockingDk() override
         {
-            return CGEMM_NT_LBSizeDK; 
+            return CGEMM_NT_LBSizeDK;
         }
 
         virtual size_t GetThreadingDx() override

@@ -90,9 +90,13 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt(
 	const float beta_re, const float beta_im,
 	////////////////////////////////
 	const int skip,
-	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -178,6 +182,12 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt(
 				// reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32)];
 				reg_mb[0] = mat_b[glbmb_offset + locmb_offset + V4Offset(0 * ldb)];
 				reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32 * ldb)];
+
+
+				reg_ma[0] = reg_ma[0] * ConjAdjustA;
+				reg_ma[1] = reg_ma[1] * ConjAdjustA;
+				reg_mb[0] = reg_mb[0] * ConjAdjustB;
+				reg_mb[1] = reg_mb[1] * ConjAdjustB;
 
 				// commit to local
 				// loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
@@ -349,9 +359,13 @@ __kernel void KernelCGEMM_TN_PackedAlignedNOTOpt(
 	const float beta_re, const float beta_im,
 	////////////////////////////////
 	const int skip,
-	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -458,6 +472,11 @@ __kernel void KernelCGEMM_TN_PackedAlignedNOTOpt(
 				if (load_data.z) reg_mb[0] = mat_b[glbmb_offset + locmb_offset + V4Offset(0 * ldb)];
 				if (load_data.w) reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32 * ldb)];
 				barrier(CLK_LOCAL_MEM_FENCE);
+
+				reg_ma[0] = reg_ma[0] * ConjAdjustA;
+				reg_ma[1] = reg_ma[1] * ConjAdjustA;
+				reg_mb[0] = reg_mb[0] * ConjAdjustB;
+				reg_mb[1] = reg_mb[1] * ConjAdjustB;
 
 				// transpose to local A
 				float2 *dst_la0 = (float2 *)(&loc_ma[0][0][0]);
@@ -649,9 +668,13 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt(
 	const float beta_re, const float beta_im,
 	////////////////////////////////
 	const int skip,
-	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -775,28 +798,11 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt(
 					if (load_b_elem.w) reg_mb[1].zw = mat_b[submat_b_offset + 1 + ldb * 32].xy;
 				}
 				barrier(CLK_LOCAL_MEM_FENCE);
-				/*
-								{
-									const int4 ref = load_b_elem;
-									if (load_data.z || load_data.w)
-										if (TIDLx == 0 && (ref.x || ref.y || ref.z || ref.w)) {
-											printf(
-												"load b[x:%u,k:%u] = %f,%f,%f,%f (%d,%d,%d,%d)\n",
-												TIDLx, TIDLy,
-												reg_mb[1].x, reg_mb[1].y, reg_mb[1].z, reg_mb[1].w,
-												load_b_elem.x, load_b_elem.y, load_b_elem.z, load_b_elem.w);
-										}
-								}
-				*/
-				/*
-								{
-									const int4 ref = load_a_elem;
-									if (load_data.x || load_data.y)
-										if (TIDLx == 0 && (ref.x || ref.y || ref.z || ref.w)) {
-											printf("load a[k:%u] = %f,%f,%f,%f\n", TIDLy, reg_ma[0].x, reg_ma[0].y, reg_ma[0].z, reg_ma[0].w);
-										}
-								}
-				*/
+
+				reg_ma[0] = reg_ma[0] * ConjAdjustA;
+				reg_ma[1] = reg_ma[1] * ConjAdjustA;
+				reg_mb[0] = reg_mb[0] * ConjAdjustB;
+				reg_mb[1] = reg_mb[1] * ConjAdjustB;
 
 				// transpose to local A
 				float2 *dst_la0 = (float2 *)(&loc_ma[0][0][0]);

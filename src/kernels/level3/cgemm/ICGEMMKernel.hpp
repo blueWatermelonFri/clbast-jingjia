@@ -26,6 +26,9 @@ namespace clblast
         virtual size_t GetThreadingDx() = 0;
         virtual size_t GetThreadingDy() = 0;
 
+        virtual int GetAConjSign(Transpose ta);
+        virtual int GetBConjSign(Transpose tb);
+
         virtual const char *GetCLSource() = 0;
 
         template <Transpose Ta, Transpose Tb>

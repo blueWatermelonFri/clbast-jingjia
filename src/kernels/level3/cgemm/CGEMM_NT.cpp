@@ -21,8 +21,8 @@ namespace
 
             if(off_a || off_b || off_c) return nullptr;
 
-            rtc.EnsureExpect(a_transpose, Transpose::kNo);
-            rtc.EnsureExpect(b_transpose, Transpose::kYes);
+            rtc.EnsureAny(a_transpose, Transpose::kNo);
+            rtc.EnsureAny(b_transpose, Transpose::kYes, Transpose::kConjugate);
 
             const auto blocked_m = (m % GetBlockingDx()) == 0;
             const auto blocked_n = (n % GetBlockingDy()) == 0;
@@ -89,3 +89,4 @@ ICGEMMKernel &ICGEMMKernel::GetKernel<Transpose::kNo, Transpose::kYes>()
 
     return nt_ker;
 }
+

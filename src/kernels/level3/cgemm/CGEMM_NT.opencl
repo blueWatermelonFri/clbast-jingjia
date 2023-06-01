@@ -69,7 +69,10 @@ __kernel void KernelCGEMM_PackedAlignedOpt(
 	////////////////////////////////
 	const int skip,
 	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b
+	)
 {
 	if (skip) return;
 	// packed thread id
@@ -80,6 +83,10 @@ __kernel void KernelCGEMM_PackedAlignedOpt(
 #define TIDLy ThreadID.w
 
 #if 1
+
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
 
 	// packed group id
 	const uint4 GroupID = ((uint4)(get_group_id(0), get_group_id(1), 0, 0));
@@ -148,10 +155,10 @@ __kernel void KernelCGEMM_PackedAlignedOpt(
 				// reg_ma[1] = reg_factor.xyxy * reg_ma[1].xxzz + reg_nfactor.xyxy * reg_ma[1].yyww;
 
 				// commit to local
-				loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
-				loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
-				loc_mb[0][TIDLy][TIDLx] = reg_mb[0];
-				loc_mb[1][TIDLy][TIDLx] = reg_mb[1];
+				loc_ma[0][TIDLy][TIDLx] = reg_ma[0] * ConjAdjustA;
+				loc_ma[1][TIDLy][TIDLx] = reg_ma[1] * ConjAdjustA;
+				loc_mb[0][TIDLy][TIDLx] = reg_mb[0] * ConjAdjustB;
+				loc_mb[1][TIDLy][TIDLx] = reg_mb[1] * ConjAdjustB;
 			}
 			barrier(CLK_LOCAL_MEM_FENCE);
 			// return;
@@ -297,8 +304,14 @@ __kernel void KernelCGEMM_PackedAlignedNOTOpt(
 	////////////////////////////////
 	const int skip,
 	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
+
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -406,10 +419,10 @@ __kernel void KernelCGEMM_PackedAlignedNOTOpt(
 				if (load_data.w) reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32)];
 				barrier(CLK_LOCAL_MEM_FENCE);
 				// commit to local
-				loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
-				loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
-				loc_mb[0][TIDLy][TIDLx] = reg_mb[0];
-				loc_mb[1][TIDLy][TIDLx] = reg_mb[1];
+				loc_ma[0][TIDLy][TIDLx] = reg_ma[0] * ConjAdjustA;
+				loc_ma[1][TIDLy][TIDLx] = reg_ma[1] * ConjAdjustA;
+				loc_mb[0][TIDLy][TIDLx] = reg_mb[0] * ConjAdjustB;
+				loc_mb[1][TIDLy][TIDLx] = reg_mb[1] * ConjAdjustB;
 			}
 			barrier(CLK_LOCAL_MEM_FENCE);
 			// return;
@@ -584,9 +597,15 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt(
 	const float beta_re, const float beta_im,
 	////////////////////////////////
 	const int skip,
-	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase)
+	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	////////////////////////////////////
+	const int im_sign_a, const int im_sign_b)
 {
+	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustB ConjAdjust.zwzw
+
+
 	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
@@ -726,10 +745,10 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt(
 */
 
 				// commit to local
-				loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
-				loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
-				loc_mb[0][TIDLy][TIDLx] = reg_mb[0];
-				loc_mb[1][TIDLy][TIDLx] = reg_mb[1];
+				loc_ma[0][TIDLy][TIDLx] = reg_ma[0] * ConjAdjustA;
+				loc_ma[1][TIDLy][TIDLx] = reg_ma[1] * ConjAdjustA;
+				loc_mb[0][TIDLy][TIDLx] = reg_mb[0] * ConjAdjustB;
+				loc_mb[1][TIDLy][TIDLx] = reg_mb[1] * ConjAdjustB;
 			}
 			barrier(CLK_LOCAL_MEM_FENCE);
 			// return;

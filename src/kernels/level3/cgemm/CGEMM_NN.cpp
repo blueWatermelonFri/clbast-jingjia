@@ -21,8 +21,8 @@ namespace
 
             if(off_a || off_b || off_c) return nullptr;
 
-            rtc.EnsureExpect(a_transpose, Transpose::kNo);
-            rtc.EnsureExpect(b_transpose, Transpose::kNo);
+            rtc.EnsureAny(a_transpose, Transpose::kNo);
+            rtc.EnsureAny(b_transpose, Transpose::kNo);
 
             const auto blocked_m = (m % GetBlockingDx()) == 0;
             const auto blocked_n = (n % GetBlockingDy()) == 0;
