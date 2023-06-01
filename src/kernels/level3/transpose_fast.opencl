@@ -36,11 +36,7 @@ R"(
 
 // Transposes and copies a matrix. Requires both matrices to be of the same dimensions and without
 // offset. A more general version is available in 'padtranspose.opencl'.
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(TRA_DIM, TRA_DIM, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(TRA_DIM, TRA_DIM, 1)))
 void TransposeMatrixFast(const int ld,
                          __global const realT* restrict src,
                          __global realT* dest,
@@ -66,12 +62,11 @@ void TransposeMatrixFast(const int ld,
     // Computes the identifiers for the source matrix. Note that the local and global dimensions
     // do not correspond to each other!
     const int id_one = gid1 * TRA_DIM + get_local_id(0);
-    const int id_two_ = (gid0*TRA_DIM*TRA_WPT)+get_local_id(1) +_w_one*TRA_DIM;
-    // Loads data into the local memory
-    realT value = src[id_two_*(ld/TRA_WPT) + id_one];
-    const int idx_lm = (get_local_id(1)+_w_one*TRA_DIM)/TRA_WPT;
+    const int id_two = (gid0 * TRA_DIM + get_local_id(1))*TRA_WPT + _w_one;
 
-    tile[get_local_id(0)*TRA_WPT + (get_local_id(1)+_w_one*TRA_DIM)%TRA_WPT][idx_lm] = value;
+    // Loads data into the local memory
+    realT value = src[id_two*(ld/TRA_WPT) + id_one];
+    tile[get_local_id(0)*TRA_WPT + _w_one][get_local_id(1)] = value;
   }
 
   // Synchronizes all threads in a workgroup
@@ -83,7 +78,7 @@ void TransposeMatrixFast(const int ld,
   #pragma unroll
   for (int _w_one = 0; _w_one < TRA_WPT; _w_one += 1) {
     vpm[_w_one] = tile[get_local_id(1)*TRA_WPT + _w_one][get_local_id(0)];
-  } 
+  }
 
   // Performs the register-level transpose of the vectorized data
   #pragma promote_to_registers
@@ -167,7 +162,6 @@ void TransposeMatrixFast(const int ld,
       Multiply(result.sE, alpha, results[_w_two].sE);
       Multiply(result.sF, alpha, results[_w_two].sF);
     #endif
-    //Store data in registers into global memory
     const int id_one = gid0*TRA_DIM + get_local_id(0);
     const int id_two = (gid1*TRA_DIM + get_local_id(1))*TRA_WPT + _w_two;
     dest[id_two*(ld/TRA_WPT) + id_one] = result;
@@ -180,4 +174,3 @@ void TransposeMatrixFast(const int ld,
 )"
 
 // =================================================================================================
-

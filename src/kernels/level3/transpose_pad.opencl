@@ -34,13 +34,6 @@ INLINE_FUNC void _TransposePadMatrix(LOCAL_PTR real* tile,
                                      const real alpha,
                                      const int do_conjugate) {
 
-  const int gid0 = get_group_id(0);
-  #if PADTRA_SHUFFLE == 1
-    const int gid1 = (get_group_id(0) + get_group_id(1)) % get_num_groups(1);
-  #else
-    const int gid1 = get_group_id(1);
-  #endif
-
   // Loop over the work per thread
   #pragma unroll
   for (int _w_one = 0; _w_one < PADTRA_WPT; _w_one += 1) {
@@ -49,8 +42,8 @@ INLINE_FUNC void _TransposePadMatrix(LOCAL_PTR real* tile,
 
       // Computes the identifiers for the source matrix. Note that the local and global dimensions
       // do not correspond to each other!
-      const int id_src_one = (gid1*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(0);
-      const int id_src_two = (gid0*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(1);
+      const int id_src_one = (get_group_id(1)*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(0);
+      const int id_src_two = (get_group_id(0)*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(1);
 
       // Loads data into the local memory if the thread IDs are within bounds of the source matrix.
       // Otherwise, set the local memory value to zero.
@@ -75,8 +68,8 @@ INLINE_FUNC void _TransposePadMatrix(LOCAL_PTR real* tile,
     for (int _w_two = 0; _w_two < PADTRA_WPT; _w_two += 1) {
 
       // Computes the identifiers for the destination matrix
-      const int id_dest_one = (gid0*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(0);
-      const int id_dest_two = (gid1*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(1);
+      const int id_dest_one = (get_group_id(0)*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(0);
+      const int id_dest_two = (get_group_id(1)*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(1);
 
       // Stores the transposed value in the destination matrix
       if ((id_dest_one < dest_one) && (id_dest_two < dest_two)) {
@@ -91,11 +84,7 @@ INLINE_FUNC void _TransposePadMatrix(LOCAL_PTR real* tile,
 }
 
 // Interface to the above function
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
 void TransposePadMatrix(const int src_one, const int src_two,
                         const int src_ld, const int src_offset,
                         __global const real* restrict src,
@@ -127,13 +116,6 @@ INLINE_FUNC void _TransposeMatrix(LOCAL_PTR real* tile,
                                   const int upper, const int lower,
                                   const int diagonal_imag_zero) {
 
-    const int gid0 = get_group_id(0);
-  #if PADTRA_SHUFFLE == 1
-    const int gid1 = (get_group_id(0) + get_group_id(1)) % get_num_groups(1);
-  #else
-    const int gid1 = get_group_id(1);
-  #endif
-
   // Loop over the work per thread
   #pragma unroll
   for (int _w_one = 0; _w_one < PADTRA_WPT; _w_one += 1) {
@@ -142,8 +124,8 @@ INLINE_FUNC void _TransposeMatrix(LOCAL_PTR real* tile,
 
       // Computes the identifiers for the source matrix. Note that the local and global dimensions
       // do not correspond to each other!
-      const int id_src_one = (gid1*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(0);
-      const int id_src_two = (gid0*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(1);
+      const int id_src_one = (get_group_id(1)*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(0);
+      const int id_src_two = (get_group_id(0)*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(1);
 
       // Loads data into the local memory if the thread IDs are within bounds of the source matrix.
       if ((id_src_one < src_one) && (id_src_two < src_two)) {
@@ -165,8 +147,8 @@ INLINE_FUNC void _TransposeMatrix(LOCAL_PTR real* tile,
     for (int _w_two = 0; _w_two < PADTRA_WPT; _w_two += 1) {
 
       // Computes the identifiers for the destination matrix
-      const int id_dest_one = (gid0*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(0);
-      const int id_dest_two = (gid1*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(1);
+      const int id_dest_one = (get_group_id(0)*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(0);
+      const int id_dest_two = (get_group_id(1)*PADTRA_WPT + _w_two) * PADTRA_TILE + get_local_id(1);
 
       // Masking in case of triangular matrices: updates only the upper or lower part
       bool condition = true;
@@ -190,11 +172,7 @@ INLINE_FUNC void _TransposeMatrix(LOCAL_PTR real* tile,
 }
 
 // Interface to the above function
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
 void TransposeMatrix(const int src_one, const int src_two,
                      const int src_ld, const int src_offset,
                      __global const real* restrict src,
@@ -215,11 +193,7 @@ void TransposeMatrix(const int src_one, const int src_two,
 #if defined(ROUTINE_GEMMBATCHED)
 
 // Batched version of the above
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
 void TransposePadMatrixBatched(const int src_one, const int src_two,
                                const int src_ld, const __constant int* src_offsets,
                                __global const real* restrict src,
@@ -238,11 +212,7 @@ void TransposePadMatrixBatched(const int src_one, const int src_two,
 }
 
 // Batched version of the above
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
 void TransposeMatrixBatched(const int src_one, const int src_two,
                             const int src_ld, const __constant int* src_offsets,
                             __global const real* restrict src,
@@ -264,11 +234,7 @@ void TransposeMatrixBatched(const int src_one, const int src_two,
 #if defined(ROUTINE_GEMMSTRIDEDBATCHED)
 
 // Strided-batched version of the above
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
 void TransposePadMatrixStridedBatched(const int src_one, const int src_two,
                                       const int src_ld, const int src_offset,
                                       const int src_stride, __global const real* restrict src,
@@ -287,11 +253,7 @@ void TransposePadMatrixStridedBatched(const int src_one, const int src_two,
 }
 
 // Strided-batched version of the above
-#if RELAX_WORKGROUP_SIZE == 1
-  __kernel
-#else
-  __kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
-#endif
+__kernel __attribute__((reqd_work_group_size(PADTRA_TILE, PADTRA_TILE, 1)))
 void TransposeMatrixStridedBatched(const int src_one, const int src_two,
                                    const int src_ld, const int src_offset,
                                    const int src_stride, __global const real* restrict src,
