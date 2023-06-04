@@ -122,8 +122,8 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
     // Choose size
     if     (m_real <= 256)   { WGSX =  4; WGSY = 64; }
     else if(m_real <= 1024)  { WGSX = 16; WGSY = 16; }
-    else if(m_real <= 4096)  { WGSX = 32; WGSY = 4;  }
-    else                     { WGSX = 64; WGSY = 1;  }
+    else if(m_real <= 4096)  { WGSX = 32; WGSY =  4; }
+    else                     { WGSX = 64; WGSY =  1; }
 
     global = std::vector<size_t>{ceilDiv(m_real, VEC_SIZE * WGSX) * WGSX, WGSY};
     local = std::vector<size_t>{WGSX, WGSY};
@@ -137,7 +137,6 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
         kernel_name = "XgemvRow";
     }
 
-    WGSX = 0; WGSY = 0;
     if     (n_real <= 256)   { WGSX =  1; WGSY = 64; }
     else if(n_real <= 1024)  { WGSX =  4; WGSY = 16; }
     else if(n_real <= 4096)  { WGSX =  4; WGSY = 16; }
