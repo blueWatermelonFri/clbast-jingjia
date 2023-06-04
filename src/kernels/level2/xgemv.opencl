@@ -77,10 +77,9 @@ void XgemvCol(const int m, const int n,
     if(work_m_upper <= m){
       for (int kwp = lidY; kwp < real_WPL; kwp += WGSY) {
         // The multiply-add function (not rotated)
-        const int k = kblock + kwp;
-
         int x = gidX;
-        int y = k;
+        int y = kblock + kwp;
+
         realV avec;
         SetToZero(avec);
         #if defined(ROUTINE_GBMV)
@@ -207,7 +206,6 @@ __kernel void XgemvRow(const int m, const int n,
     // load glocal vector x to local_x.
     // number of scalars.
     const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL;
-      // 最后一个不足vec_size的,没有load进来.
       for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
         local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i) * x_inc + x_offset];
       }
@@ -219,9 +217,9 @@ __kernel void XgemvRow(const int m, const int n,
       const int tile_loops = REAL_WPL/VEC_SIZE;
       for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
-        
         int x = begin_n + cur_n;
         int y = cur_m;
+        
         realV avec;
         SetToZero(avec);
         #if defined(ROUTINE_GBMV)
