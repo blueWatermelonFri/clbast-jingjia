@@ -82,10 +82,14 @@ void XgemvCol(const int m, const int n,
 
         realV avec;
         SetToZero(avec);
+
+        // Banded matrices
         #if defined(ROUTINE_GBMV)
           int i = ku + x - y;
           if(i >= 0 && i < iLim)
             avec = agm_v[(a_ld / VEC_SIZE) * y + i + (a_offset / VEC_SIZE)];
+
+        // Triangular matrices
         #elif defined(ROUTINE_TRMV)
           if (((parameter == 0 || parameter == 2) && y <= x) ||
               ((parameter == 1 || parameter == 3) && x <= y)) {
@@ -94,6 +98,8 @@ void XgemvCol(const int m, const int n,
               SetToOne(avec);
             }
           }
+
+        // General matrices
         #else
           avec = agm_v[(a_ld / VEC_SIZE) * y + x + (a_offset / VEC_SIZE)];
         #endif
@@ -219,13 +225,17 @@ __kernel void XgemvRow(const int m, const int n,
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
         int x = begin_n + cur_n;
         int y = cur_m;
-        
+
         realV avec;
         SetToZero(avec);
+
+        // Banded matrices
         #if defined(ROUTINE_GBMV)
           int i = ku + x - y;
           if(i >= 0 && i < iLim)
             avec = agm_v[(a_ld / VEC_SIZE) * y + i + (a_offset / VEC_SIZE)];
+
+        // Triangular matrices
         #elif defined(ROUTINE_TRMV)
           if (((parameter == 0 || parameter == 2) && y <= x) ||
               ((parameter == 1 || parameter == 3) && x <= y)) {
@@ -234,6 +244,8 @@ __kernel void XgemvRow(const int m, const int n,
               SetToOne(avec);
             }
           }
+
+        // General matrices
         #else
           avec = agm_v[(a_ld / VEC_SIZE) * y + x + (a_offset / VEC_SIZE)];
         #endif
