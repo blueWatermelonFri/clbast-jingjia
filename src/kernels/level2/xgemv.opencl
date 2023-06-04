@@ -87,13 +87,13 @@ void XgemvCol(const int m, const int n,
         #if defined(ROUTINE_GBMV)
           int i = ku + x - y;
           if(i >= 0 && i < iLim)
-            avec = agm_v[(a_ld / VEC_SIZE) * y + i + (a_offset / VEC_SIZE)];
+            avec = agm_v[a_ld * y + i + a_offset];
 
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
           if (((parameter == 0 || parameter == 2) && y <= x) ||
               ((parameter == 1 || parameter == 3) && x <= y)) {
-            avec = agm_v[a_ld * y + x + (a_offset / VEC_SIZE)];
+            avec = agm_v[a_ld * y + x + a_offset];
             if (parameter >= 2 && y == x) {
               SetToOne(avec);
             }
@@ -101,7 +101,7 @@ void XgemvCol(const int m, const int n,
 
         // General matrices
         #else
-          avec = agm_v[(a_ld / VEC_SIZE) * y + x + (a_offset / VEC_SIZE)];
+          avec = agm_v[a_ld * y + x + a_offset];
         #endif
 
         #if VEC_SIZE == 1
@@ -233,13 +233,13 @@ __kernel void XgemvRow(const int m, const int n,
         #if defined(ROUTINE_GBMV)
           int i = ku + x - y;
           if(i >= 0 && i < iLim)
-            avec = agm_v[(a_ld / VEC_SIZE) * y + i + (a_offset / VEC_SIZE)];
+            avec = agm_v[a_ld * y + i + a_offset];
 
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
           if (((parameter == 0 || parameter == 2) && y <= x) ||
               ((parameter == 1 || parameter == 3) && x <= y)) {
-            avec = agm_v[a_ld * y + x + (a_offset / VEC_SIZE)];
+            avec = agm_v[a_ld * y + x + a_offset];
             if (parameter >= 2 && y == x) {
               SetToOne(avec);
             }
@@ -247,7 +247,7 @@ __kernel void XgemvRow(const int m, const int n,
 
         // General matrices
         #else
-          avec = agm_v[(a_ld / VEC_SIZE) * y + x + (a_offset / VEC_SIZE)];
+          avec = agm_v[a_ld * y + x + a_offset];
         #endif
         
         #if VEC_SIZE == 1
