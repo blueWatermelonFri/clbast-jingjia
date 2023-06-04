@@ -79,15 +79,25 @@ void XgemvCol(const int m, const int n,
         // The multiply-add function (not rotated)
         const int k = kblock + kwp;
 
+        int x = gidX;
+        int y = k;
+        realV avec;
+        SetToZero(avec);
         #if defined(ROUTINE_GBMV)
-          int i = ku + gidX - k;
-          if(i < 0 || i >= iLim)
-            continue;
+          int i = ku + x - y;
+          if(i >= 0 && i < iLim)
+            avec = agm_v[(a_ld / VEC_SIZE) * y + i + (a_offset / VEC_SIZE)];
+        #elif defined(ROUTINE_TRMV)
+          if (((parameter == 0 || parameter == 2) && y <= x) ||
+              ((parameter == 1 || parameter == 3) && x <= y)) {
+            avec = agm_v[a_ld * y + x + (a_offset / VEC_SIZE)];
+            if (parameter >= 2 && y == x) {
+              SetToOne(avec);
+            }
+          }
         #else
-          int i = gidX;
+          avec = agm_v[(a_ld / VEC_SIZE) * y + x + (a_offset / VEC_SIZE)];
         #endif
-
-        realV avec = agm_v[(a_ld / VEC_SIZE) * k + i + (a_offset / VEC_SIZE)];
 
         #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
@@ -209,20 +219,31 @@ __kernel void XgemvRow(const int m, const int n,
       const int tile_loops = REAL_WPL/VEC_SIZE;
       for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
-        int k = cur_m;
         
+        int x = begin_n + cur_n;
+        int y = cur_m;
+        realV avec;
+        SetToZero(avec);
         #if defined(ROUTINE_GBMV)
-          int i = ku + (begin_n + cur_n) - k;
-          if(i < 0 || i >= iLim)
-            continue;
+          int i = ku + x - y;
+          if(i >= 0 && i < iLim)
+            avec = agm_v[(a_ld / VEC_SIZE) * y + i + (a_offset / VEC_SIZE)];
+        #elif defined(ROUTINE_TRMV)
+          if (((parameter == 0 || parameter == 2) && y <= x) ||
+              ((parameter == 1 || parameter == 3) && x <= y)) {
+            avec = agm_v[a_ld * y + x + (a_offset / VEC_SIZE)];
+            if (parameter >= 2 && y == x) {
+              SetToOne(avec);
+            }
+          }
         #else
-          int i = begin_n + cur_n;
+          avec = agm_v[(a_ld / VEC_SIZE) * y + x + (a_offset / VEC_SIZE)];
         #endif
-
+        
         #if VEC_SIZE == 1
-          MultiplyAdd(acc, agm_v[k * a_ld / VEC_SIZE + i + (a_offset / VEC_SIZE)], local_x[cur_n]);
+          MultiplyAdd(acc, avec, local_x[cur_n]);
         #elif VEC_SIZE == 4
-          MultiplyAddV(acc, agm_v[k * a_ld / VEC_SIZE + i + (a_offset / VEC_SIZE)], local_x[cur_n]);
+          MultiplyAddV(acc, avec, local_x[cur_n]);
         #endif
       }
 
