@@ -1,6 +1,6 @@
 
 #include "ICGEMMKernel.hpp"
-#include "RuntimeAssertion.hpp"
+#include "RuntimeContract.hpp"
 
 using namespace clblast;
 using namespace utility;

@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <stdexcept>
 
-#include "RuntimeAssertion.hpp"
+#include "RuntimeContract.hpp"
 
 using namespace utility;
 

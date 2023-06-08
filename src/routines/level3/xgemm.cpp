@@ -18,23 +18,6 @@
 
 #include "../../kernels/level3/cgemm/ICGEMMKernel.hpp"
 
-struct cgemm_arg_t
-{
-  int m;
-  int n;
-  int k;
-  int lda;
-  int ldb;
-  int ldc;
-  std::complex<float> alpha;
-  std::complex<float> beta;
-  const char *kname;
-  long bx;
-  long by;
-};
-
-cgemm_arg_t cargs;
-
 namespace clblast
 {
   // =================================================================================================
@@ -221,10 +204,96 @@ namespace clblast
     TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
     TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
 
-    if (layout == Layout::kColMajor)
+    if (layout == Layout::kRowMajor) // convert row major to col major
+    {
+      auto rj_m = m;
+      auto rj_n = n;
+      auto rj_k = k;
+      auto rj_a_buffer = a_buffer;
+      auto rj_b_buffer = b_buffer;
+      auto rj_c_buffer = c_buffer;
+      auto rj_a_offset = a_offset;
+      auto rj_b_offset = b_offset;
+      auto rj_c_offset = c_offset;
+      auto rj_a_ld = a_ld;
+      auto rj_b_ld = b_ld;
+      auto rj_c_ld = c_ld;
+      auto rj_a_transpose = a_transpose;
+      auto rj_b_transpose = b_transpose;
+      auto rj_a_conjugate = a_conjugate;
+      auto rj_b_conjugate = b_conjugate;
+
+      std::swap(rj_m, rj_n);
+      std::swap(rj_a_buffer, rj_b_buffer);
+      std::swap(rj_a_offset, rj_b_offset);
+      std::swap(rj_a_ld, rj_b_ld);
+      std::swap(rj_a_transpose, rj_b_transpose);
+      std::swap(rj_a_conjugate, rj_b_conjugate);
+
+      if (rj_a_conjugate)
+        rj_a_transpose = Transpose::kConjugate;
+      if (rj_b_conjugate)
+        rj_b_transpose = Transpose::kConjugate;
+      auto rj_layout = Layout::kColMajor;
+
+      auto &kertype = ICGEMMKernel::GetKernel(rj_a_transpose, rj_b_transpose);
+      if (auto kername = kertype.GetKernelNameByArg(
+              rj_layout,
+              rj_a_transpose, rj_b_transpose,
+              rj_m, rj_n, rj_k,
+              rj_a_ld, rj_b_ld, rj_c_ld,
+              rj_a_offset, rj_b_offset, rj_c_offset))
+      {
+        auto kernel = Kernel(program_, kername);
+        int args = 0;
+        kernel.SetArgument(args++, (int)rj_m);
+        kernel.SetArgument(args++, (int)rj_n);
+        kernel.SetArgument(args++, (int)rj_k);
+        //////////////////
+        kernel.SetArgument(args++, rj_a_buffer());
+        kernel.SetArgument(args++, rj_b_buffer());
+        kernel.SetArgument(args++, rj_c_buffer());
+        ///////////////////
+        kernel.SetArgument(args++, (int)rj_a_ld);
+        kernel.SetArgument(args++, (int)rj_b_ld);
+        kernel.SetArgument(args++, (int)rj_c_ld);
+        //////////////////
+        kernel.SetArgument(args++, alpha.real());
+        kernel.SetArgument(args++, alpha.imag());
+        kernel.SetArgument(args++, beta.real());
+        kernel.SetArgument(args++, beta.imag());
+
+        kernel.SetArgument(args++, 0);
+
+        const int cmem_phase = (beta != float2{0, 0});
+        const int alpha_phase = (alpha != float2{1, 0});
+        const int beta_phase = (beta != float2{1, 0});
+        const int compute_phase = (alpha != float2{0, 0});
+        kernel.SetArgument(args++, cmem_phase);
+        kernel.SetArgument(args++, alpha_phase);
+        kernel.SetArgument(args++, beta_phase);
+        kernel.SetArgument(args++, compute_phase);
+
+        kernel.SetArgument(args++, kertype.GetAConjSign(rj_a_transpose));
+        kernel.SetArgument(args++, kertype.GetBConjSign(rj_b_transpose));
+
+        const auto global_dim = kertype.GetGlobalDim(rj_m, rj_n, rj_k);
+        const auto block_dim = kertype.GetBlockDim(rj_m, rj_n, rj_k);
+
+        RunKernel(
+            kernel, queue_, device_,
+            std::vector<size_t>{
+                global_dim[0], global_dim[1]},
+            std::vector<size_t>{
+                block_dim[0], block_dim[1]},
+            event_);
+
+        return;
+      }
+    }
+    else if (layout == Layout::kColMajor)
     {
       auto &kertype = ICGEMMKernel::GetKernel(a_transpose, b_transpose);
-
       if (auto kername = kertype.GetKernelNameByArg(
               layout, a_transpose, b_transpose, m, n, k, a_ld, b_ld, c_ld, a_offset, b_offset, c_offset))
       {
@@ -247,15 +316,7 @@ namespace clblast
         kernel.SetArgument(args++, beta.real());
         kernel.SetArgument(args++, beta.imag());
 
-
         kernel.SetArgument(args++, 0);
-        cargs.m = m;
-        cargs.n = n;
-        cargs.k = k;
-        cargs.lda = a_ld;
-        cargs.ldb = b_ld;
-        cargs.ldc = c_ld;
-        cargs.kname = kername;
 
         const int cmem_phase = (beta != float2{0, 0});
         const int alpha_phase = (alpha != float2{1, 0});
@@ -269,19 +330,9 @@ namespace clblast
         kernel.SetArgument(args++, kertype.GetAConjSign(a_transpose));
         kernel.SetArgument(args++, kertype.GetBConjSign(b_transpose));
 
-        
         const auto global_dim = kertype.GetGlobalDim(m, n, k);
         const auto block_dim = kertype.GetBlockDim(m, n, k);
 
-        auto block_count = kertype.GetBlockCount(m, n, k);
-        cargs.bx = global_dim[0];
-        cargs.by = global_dim[1];
-        /*
-                std::printf(
-                  "kernale [%ld,%ld,%ld] [%ld,%ld]x[%ld,%ld]= %s\n",
-                  m, n, k, block_count[0], block_count[1], block_dim[0], block_dim[1],
-                  kername);
-        */
         RunKernel(
             kernel, queue_, device_,
             std::vector<size_t>{
@@ -293,6 +344,7 @@ namespace clblast
         return;
       }
     }
+
     DoGemmDefaultCLBlast(layout, a_transpose, b_transpose, m, n, k, alpha, a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld,
                          beta, c_buffer, c_offset, c_ld, temp_buffer, temp_buffer_provided);
   }

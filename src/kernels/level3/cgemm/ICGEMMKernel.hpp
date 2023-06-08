@@ -6,6 +6,7 @@
 
 namespace clblast
 {
+    // abstract inferace class for CGEMM kernel information.
     class ICGEMMKernel
     {
     public:

@@ -1,10 +1,10 @@
-#include "CGEMM_TN.opencl"
-
 #include "ICGEMMKernel.hpp"
-#include "RuntimeAssertion.hpp"
+#include "RuntimeContract.hpp"
 
 using namespace clblast;
 using namespace utility;
+
+#include "CGEMM_TN.opencl"
 
 namespace
 {
@@ -22,6 +22,7 @@ namespace
             if (off_a || off_b || off_c)
                 return nullptr;
 
+            rtc.EnsureExpect(layout, Layout::kColMajor);
             rtc.EnsureAny(a_transpose, Transpose::kYes, Transpose::kConjugate);
             rtc.EnsureExpect(b_transpose, Transpose::kNo);
 

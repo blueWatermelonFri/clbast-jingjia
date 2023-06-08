@@ -34,6 +34,7 @@ struct SourceLocationSupport {
 };
 #endif
 
+// helper class for runtime check.
 class RuntimeContract : SourceLocationSupport {
 	static constexpr auto MaxFmtLength = 1024;
 	static char FmtBuffer[MaxFmtLength];
