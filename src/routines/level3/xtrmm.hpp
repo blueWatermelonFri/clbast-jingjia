@@ -1,15 +1,17 @@
 
 // =================================================================================================
-// This file is part of the CLBlast project. The project is licensed under Apache Version 2.0. This
-// project loosely follows the Google C++ styleguide and uses a tab-size of two spaces and a max-
-// width of 100 characters per line.
+// This file is part of the CLBlast project. The project is licensed under
+// Apache Version 2.0. This project loosely follows the Google C++ styleguide
+// and uses a tab-size of two spaces and a max- width of 100 characters per
+// line.
 //
 // Author(s):
 //   Cedric Nugteren <www.cedricnugteren.nl>
 //
-// This file implements the Xtrmm routine. The implementation is based on first transforming the
-// upper/lower unit/non-unit triangular matrix into a regular matrix and then calling the GEMM
-// routine. Therefore, this class inherits from the Xgemm class.
+// This file implements the Xtrmm routine. The implementation is based on first
+// transforming the upper/lower unit/non-unit triangular matrix into a regular
+// matrix and then calling the GEMM routine. Therefore, this class inherits from
+// the Xgemm class.
 //
 // =================================================================================================
 
@@ -22,10 +24,8 @@ namespace clblast {
 // =================================================================================================
 
 // See comment at top of file for a description of the class
-template <typename T>
-class Xtrmm: public Xgemm<T> {
- public:
-
+template <typename T> class Xtrmm : public Xgemm<T> {
+public:
   // Uses methods and variables the regular Xgemm routine
   using Xgemm<T>::routine_name_;
   using Xgemm<T>::queue_;
@@ -34,6 +34,7 @@ class Xtrmm: public Xgemm<T> {
   using Xgemm<T>::program_;
   using Xgemm<T>::db_;
   using Xgemm<T>::DoGemm;
+  using Xgemm<T>::event_;
 
   // Constructor
   Xtrmm(Queue &queue, EventPointer event, const std::string &name = "TRMM");
@@ -41,57 +42,57 @@ class Xtrmm: public Xgemm<T> {
   // Templated-precision implementation of the routine
   void DoTrmm(const Layout layout, const Side side, const Triangle triangle,
               const Transpose a_transpose, const Diagonal diagonal,
-              const size_t m, const size_t n,
-              const T alpha,
-              const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
-              const Buffer<T> &b_buffer, const size_t b_offset, const size_t b_ld);
+              const size_t m, const size_t n, const T alpha,
+              const Buffer<T> &a_buffer, const size_t a_offset,
+              const size_t a_ld, const Buffer<T> &b_buffer,
+              const size_t b_offset, const size_t b_ld);
 };
 
-template <typename T>
-class XtrmmJm{
- public:
-
+template <typename T> class XtrmmJm {
+public:
   // Constructor
-  XtrmmJm(const char *_option_str, Queue &queue, EventPointer event, const std::string &name,
-                 const std::vector<std::string> &kernel_names, const Precision precision,
-                 const std::vector<database::DatabaseEntry> &userDatabase,
-                 std::initializer_list<const char *> source);
+  XtrmmJm(const char *_option_str, Queue &queue, EventPointer event,
+          const std::string &name, const std::vector<std::string> &kernel_names,
+          const Precision precision,
+          const std::vector<database::DatabaseEntry> &userDatabase,
+          std::initializer_list<const char *> source);
 
   // Templated-precision implementation of the routine
   void DoTrmm(const Layout layout, const Side side, const Triangle triangle,
               const Transpose a_transpose, const Diagonal diagonal,
-              const size_t m, const size_t n,
-              const T alpha,
-              const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
-              const Buffer<T> &b_buffer, const size_t b_offset, const size_t b_ld);
-    //
-  void calDynamicGroupPara(cl_program program, cl_device_id device, cl_context context,
-                         const Triangle triangle, const int M, const int N, const int _block_size, 
-                         cl_mem &valid_block_index_buffer, int &_block_nums);
+              const size_t m, const size_t n, const T alpha,
+              const Buffer<T> &a_buffer, const size_t a_offset,
+              const size_t a_ld, const Buffer<T> &b_buffer,
+              const size_t b_offset, const size_t b_ld);
 
-
-  static void InitDatabase(const Device &device, const std::vector<std::string> &kernel_names,
-                           const Precision precision, const std::vector<database::DatabaseEntry> &userDatabase,
-                           Databases &db) {
+  static void InitDatabase(
+      const Device &device, const std::vector<std::string> &kernel_names,
+      const Precision precision,
+      const std::vector<database::DatabaseEntry> &userDatabase, Databases &db) {
     const auto platform_id = device.PlatformID();
     for (const auto &kernel_name : kernel_names) {
 
-      // Queries the cache to see whether or not the kernel parameter database is already there
+      // Queries the cache to see whether or not the kernel parameter database
+      // is already there
       bool has_db;
-      db(kernel_name) = DatabaseCache::Instance().Get(DatabaseKeyRef{platform_id, device(), precision, kernel_name},
-                                                       &has_db);
-      if (has_db) { continue; }
+      db(kernel_name) = DatabaseCache::Instance().Get(
+          DatabaseKeyRef{platform_id, device(), precision, kernel_name},
+          &has_db);
+      if (has_db) {
+        continue;
+      }
 
-      // Builds the parameter database for this device and routine set and stores it in the cache
+      // Builds the parameter database for this device and routine set and
+      // stores it in the cache
       log_debug("Searching database for kernel '" + kernel_name + "'");
       db(kernel_name) = Database(device, kernel_name, precision, userDatabase);
-      DatabaseCache::Instance().Store(DatabaseKey{platform_id, device(), precision, kernel_name},
-                                      Database{db(kernel_name)});
+      DatabaseCache::Instance().Store(
+          DatabaseKey{platform_id, device(), precision, kernel_name},
+          Database{db(kernel_name)});
     }
   }
 
-  protected:
-
+protected:
   const Precision precision_;
 
   // The routine's name and the corresponding kernels
