@@ -104,6 +104,8 @@ void XgemvCol(const int m, const int n,
           avec = agm_v[a_ld * y + x + a_offset];
         #endif
 
+        if (do_conjugate == 1) { COMPLEX_CONJUGATE(avec); }
+
         #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
         #elif VEC_SIZE == 4
@@ -250,6 +252,8 @@ __kernel void XgemvRow(const int m, const int n,
         #else
           avec = agm_v[a_ld * y + x + a_offset];
         #endif
+
+        if (do_conjugate == 1) { COMPLEX_CONJUGATE(avec); }
         
         #if VEC_SIZE == 1
           MultiplyAdd(acc, avec, local_x[cur_n]);
