@@ -45,10 +45,10 @@ class Client {
   struct TimeResult { double minimum; double maximum; double mean; double standard_deviation; };
 
   // Shorthand for the routine-specific functions passed to the tester
-  using Routine = std::function<StatusCode(const Arguments<U>&, Buffers<T>&, Queue&)>;
-  using Reference1 = std::function<StatusCode(const Arguments<U>&, Buffers<T>&, Queue&)>;
-  using Reference2 = std::function<StatusCode(const Arguments<U>&, BuffersHost<T>&, Queue&)>;
-  using Reference3 = std::function<StatusCode(const Arguments<U>&, BuffersCUDA<T>&, Queue&)>;
+  using Routine = std::function<StatusCode(const Arguments<U>&, Buffers<T>&, Queue&, cl_event&)>;
+  using Reference1 = std::function<StatusCode(const Arguments<U>&, Buffers<T>&, Queue&, cl_event&)>;
+  using Reference2 = std::function<StatusCode(const Arguments<U>&, BuffersHost<T>&, Queue&, cl_event&)>;
+  using Reference3 = std::function<StatusCode(const Arguments<U>&, BuffersCUDA<T>&, Queue&, cl_event&)>;
   using SetMetric = std::function<void(Arguments<U>&, Queue&)>;
   using GetMetric = std::function<size_t(const Arguments<U>&)>;
 
@@ -102,7 +102,7 @@ class Client {
 
 // Bogus reference function, in case a comparison library is not available
 template <typename T, typename U, typename BufferType>
-static StatusCode ReferenceNotAvailable(const Arguments<U> &, BufferType &, Queue &) {
+static StatusCode ReferenceNotAvailable(const Arguments<U> &, BufferType &, Queue &, cl_event &) {
   return StatusCode::kNotImplemented;
 }
 

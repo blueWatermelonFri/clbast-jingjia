@@ -318,11 +318,12 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
                                                              BufferType &buffers, Queue &queue,
                                                              RoutineType run_blas, const std::string &library_name) {
   auto status = StatusCode::kSuccess;
+  auto event = cl_event{};
 
   // Do an optional warm-up to omit compilation times and initialisations from the measurements
   if (warm_up_) {
     try {
-      status = run_blas(args, buffers, queue);
+      status = run_blas(args, buffers, queue, event);
     } catch (...) { status = static_cast<StatusCode>(kUnknownError); }
     if (status != StatusCode::kSuccess) {
       throw std::runtime_error(library_name+" error: "+ToString(static_cast<int>(status)));
@@ -336,7 +337,7 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
 
     // Executes the main computation
     try {
-      status = run_blas(args, buffers, queue);
+      status = run_blas(args, buffers, queue, event);
     } catch (...) { status = static_cast<StatusCode>(kUnknownError); }
     if (status != StatusCode::kSuccess) {
       throw std::runtime_error(library_name+" error: "+ToString(static_cast<int>(status)));
