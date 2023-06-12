@@ -77,17 +77,34 @@ void XgemvCol(const int m, const int n,
     if(work_m_upper <= m){
       for (int kwp = lidY; kwp < real_WPL; kwp += WGSY) {
         // The multiply-add function (not rotated)
-        const int k = kblock + kwp;
+        int x = gidX;
+        int y = kblock + kwp;
 
+        realV avec;
+        SetToZero(avec);
+
+        // Banded matrices
         #if defined(ROUTINE_GBMV)
-          int i = ku + gidX - k;
-          if(i < 0 || i >= iLim)
-            continue;
+          int i = ku + x - y;
+          if(i >= 0 && i < iLim)
+            avec = agm_v[a_ld * y + i + a_offset];
+
+        // Triangular matrices
+        #elif defined(ROUTINE_TRMV)
+          if (((parameter == 0 || parameter == 2) && y <= x) ||
+              ((parameter == 1 || parameter == 3) && x <= y)) {
+            avec = agm_v[a_ld * y + x + a_offset];
+            if (parameter >= 2 && y == x) {
+              SetToOne(avec);
+            }
+          }
+
+        // General matrices
         #else
-          int i = gidX;
+          avec = agm_v[a_ld * y + x + a_offset];
         #endif
 
-        realV avec = agm_v[(a_ld / VEC_SIZE) * k + i + (a_offset / VEC_SIZE)];
+        if (do_conjugate == 1) { COMPLEX_CONJUGATE(avec); }
 
         #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
@@ -127,10 +144,11 @@ void XgemvCol(const int m, const int n,
     }
     if(lidY == 0){
       int idx = gidX * y_inc + y_offset;
+      realV yval = ygm_v[idx];
       #if VEC_SIZE == 1
-        AXPBY(ygm_v[idx], alpha, lm[lidX], beta, ygm_v[idx]);
+        AXPBY(ygm_v[idx], alpha, lm[lidX], beta, yval);
       #elif VEC_SIZE == 4
-        AXPBYV(ygm_v[idx], alpha, lm[lidX], beta, ygm_v[idx]);
+        AXPBYV(ygm_v[idx], alpha, lm[lidX], beta, yval);
       #endif
     }
   }
@@ -197,7 +215,6 @@ __kernel void XgemvRow(const int m, const int n,
     // load glocal vector x to local_x.
     // number of scalars.
     const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL;
-      // 最后一个不足vec_size的,没有load进来.
       for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
         local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i) * x_inc + x_offset];
       }
@@ -209,20 +226,39 @@ __kernel void XgemvRow(const int m, const int n,
       const int tile_loops = REAL_WPL/VEC_SIZE;
       for (cur_n = lid_x; cur_n < tile_loops; cur_n += WGSX) {
         // Reading A matrix, row is cur_m; col is (block_n + cur_n);
-        int k = cur_m;
-        
+        int x = begin_n + cur_n;
+        int y = cur_m;
+
+        realV avec;
+        SetToZero(avec);
+
+        // Banded matrices
         #if defined(ROUTINE_GBMV)
-          int i = ku + (begin_n + cur_n) - k;
-          if(i < 0 || i >= iLim)
-            continue;
+          int i = ku + x - y;
+          if(i >= 0 && i < iLim)
+            avec = agm_v[a_ld * y + i + a_offset];
+
+        // Triangular matrices
+        #elif defined(ROUTINE_TRMV)
+          if (((parameter == 0 || parameter == 2) && y <= x) ||
+              ((parameter == 1 || parameter == 3) && x <= y)) {
+            avec = agm_v[a_ld * y + x + a_offset];
+            if (parameter >= 2 && y == x) {
+              SetToOne(avec);
+            }
+          }
+
+        // General matrices
         #else
-          int i = begin_n + cur_n;
+          avec = agm_v[a_ld * y + x + a_offset];
         #endif
 
+        if (do_conjugate == 1) { COMPLEX_CONJUGATE(avec); }
+        
         #if VEC_SIZE == 1
-          MultiplyAdd(acc, agm_v[k * a_ld / VEC_SIZE + i + (a_offset / VEC_SIZE)], local_x[cur_n]);
+          MultiplyAdd(acc, avec, local_x[cur_n]);
         #elif VEC_SIZE == 4
-          MultiplyAddV(acc, agm_v[k * a_ld / VEC_SIZE + i + (a_offset / VEC_SIZE)], local_x[cur_n]);
+          MultiplyAddV(acc, avec, local_x[cur_n]);
         #endif
       }
 
@@ -264,7 +300,9 @@ __kernel void XgemvRow(const int m, const int n,
   // ygm is not colaleced access.
   if (cur_m < m) {
     if (lid_x == 0) {
-      AXPBY(ygm[(cur_m) * y_inc + y_offset], alpha, lm[WGSX * lid_y], beta, ygm[(cur_m) * y_inc + y_offset]);
+      int idx = (cur_m) * y_inc + y_offset;
+      real yval = ygm[idx];
+      AXPBY(ygm[idx], alpha, lm[WGSX * lid_y], beta, yval);
     }
   }
 }

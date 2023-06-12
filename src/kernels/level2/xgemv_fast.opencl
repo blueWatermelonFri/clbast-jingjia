@@ -116,10 +116,11 @@ void XgemvColFast(const int m, const int n,
     }
     if(lidY == 0){
       int idx = gidX * y_inc + y_offset;
+      realV yval = ygm_v[idx];
       #if VEC_SIZE == 1
-        AXPBY(ygm_v[idx], alpha, lm[lidX], beta, ygm_v[idx]);
+        AXPBY(ygm_v[idx], alpha, lm[lidX], beta, yval);
       #elif VEC_SIZE == 4
-        AXPBYV(ygm_v[idx], alpha, lm[lidX], beta, ygm_v[idx]);
+        AXPBYV(ygm_v[idx], alpha, lm[lidX], beta, yval);
       #endif
     }
   }
@@ -241,7 +242,9 @@ __kernel void XgemvRowFast(const int m, const int n,
   // ygm is not colaleced access.
   if (cur_m < m) {
     if (lid_x == 0) {
-      AXPBY(ygm[(cur_m) * y_inc + y_offset], alpha, lm[WGSX * lid_y], beta, ygm[(cur_m) * y_inc + y_offset]);
+      int idx = (cur_m) * y_inc + y_offset;
+      real yval = ygm[idx];
+      AXPBY(ygm[idx], alpha, lm[WGSX * lid_y], beta, yval);
     }
   }
 }
