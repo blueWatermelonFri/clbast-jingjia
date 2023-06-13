@@ -309,6 +309,30 @@ void Client<T,U>::PerformanceTest(Arguments<U> &args, const SetMetric set_sizes)
 
 // =================================================================================================
 
+static double get_time(cl_event &event) {
+    cl_ulong start_time = (cl_ulong)0;
+    cl_ulong end_time   = (cl_ulong)0;
+    size_t return_bytes;
+    cl_int err;
+
+    err = clGetEventProfilingInfo(event,
+                                    CL_PROFILING_COMMAND_START,
+                                    sizeof(cl_ulong),
+                                    &start_time, &return_bytes);
+    err = clGetEventProfilingInfo(event,
+                                    CL_PROFILING_COMMAND_END,
+                                    sizeof(cl_ulong),
+                                    &end_time,
+                                    &return_bytes);
+
+    if (err != CL_SUCCESS) {
+      throw std::runtime_error("Error when getting profiling info\n");
+    }
+    return (((double)(end_time - start_time)) / 1000000.0);
+}
+
+// =================================================================================================
+
 // Creates a vector of timing results, filled with execution times of the 'main computation'. The
 // timing is performed using the milliseconds chrono functions. The function returns the minimum
 // value found in the vector of timing results. The return value is in milliseconds.
@@ -333,8 +357,6 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
   // Start the timed part
   auto timings = std::vector<double>(num_runs);
   for (auto &timing: timings) {
-    auto start_time = std::chrono::steady_clock::now();
-
     // Executes the main computation
     try {
       status = run_blas(args, buffers, queue, event);
@@ -344,8 +366,7 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
     }
 
     // Records and stores the end-time
-    auto elapsed_time = std::chrono::steady_clock::now() - start_time;
-    timing = std::chrono::duration<double,std::milli>(elapsed_time).count();
+    timing = get_time(event);
   }
 
   // Compute statistics
