@@ -93,10 +93,9 @@ public:
                           std::vector<T>&, std::vector<T>&) {} // N/A for this routine
 
   // Describes how to run the CLBlast routine
-  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
     #ifdef OPENCL_API
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = GemmStridedBatched(args.layout, args.a_transpose, args.b_transpose,
                                        args.m, args.n, args.k, args.alpha,
                                        buffers.a_mat(), args.a_offset, args.a_ld, PerBatchSizeA(args),
@@ -104,7 +103,7 @@ public:
                                        buffers.c_mat(), args.c_offset, args.c_ld, PerBatchSizeC(args),
                                        args.batch_count,
                                        &queue_plain, &event);
-      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); clReleaseEvent(event); }
+      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); }
     #elif CUDA_API
       auto status = GemmStridedBatched(args.layout, args.a_transpose, args.b_transpose,
                                        args.m, args.n, args.k, args.alpha,
@@ -120,7 +119,7 @@ public:
 
   // Describes how to run the clBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CLBLAS
-    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
       auto queue_plain = queue();
       for (auto batch = size_t{0}; batch < args.batch_count; ++batch) {
         const auto a_batch_offset = args.a_offset + PerBatchSizeA(args) * batch;
@@ -146,7 +145,7 @@ public:
 
   // Describes how to run the CPU BLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CBLAS
-    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &) {
+    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &, cl_event &event) {
       for (auto batch = size_t{0}; batch < args.batch_count; ++batch) {
         const auto a_batch_offset = args.a_offset + PerBatchSizeA(args) * batch;
         const auto b_batch_offset = args.c_offset + PerBatchSizeB(args) * batch;
@@ -165,7 +164,7 @@ public:
 
   // Describes how to run the cuBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CUBLAS
-    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &) {
+    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &, cl_event &event) {
       for (auto batch = size_t{0}; batch < args.batch_count; ++batch) {
         const auto a_batch_offset = args.a_offset + PerBatchSizeA(args) * batch;
         const auto b_batch_offset = args.c_offset + PerBatchSizeB(args) * batch;

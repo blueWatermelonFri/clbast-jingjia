@@ -138,7 +138,8 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       fprintf(stdout, "[CLBlast]");
       std::cout << std::flush;
     }
-    const auto status2 = run_routine_(args, buffers2, queue_);
+    auto event = cl_event{};
+    const auto status2 = run_routine_(args, buffers2, queue_, event);
 
     // Don't continue with CBLAS if there are incorrect parameters
     if (compare_cblas_ && status2 != StatusCode::kSuccess) {
@@ -174,8 +175,8 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       std::cout << std::flush;
     }
     auto status1 = StatusCode::kSuccess;
-    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_); }
-    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_); }
+    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_, event); }
+    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_, event); }
 
     // Tests for equality of the two status codes
     if (verbose_) { fprintf(stdout, " -> "); std::cout << std::flush; }
@@ -288,7 +289,8 @@ void TestBlas<T,U>::TestInvalid(std::vector<Arguments<U>> &test_vector, const st
       fprintf(stdout, "[CLBlast]");
       std::cout << std::flush;
     }
-    const auto status2 = run_routine_(args, buffers2, queue_);
+    auto event = cl_event{};
+    const auto status2 = run_routine_(args, buffers2, queue_, event);
 
     // Runs the reference code
     if (verbose_) {
@@ -297,8 +299,8 @@ void TestBlas<T,U>::TestInvalid(std::vector<Arguments<U>> &test_vector, const st
       std::cout << std::flush;
     }
     auto status1 = StatusCode::kSuccess;
-    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_); }
-    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_); }
+    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_, event); }
+    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_, event); }
 
     // Tests for equality of the two status codes
     if (verbose_) { fprintf(stdout, " -> "); std::cout << std::flush; }
