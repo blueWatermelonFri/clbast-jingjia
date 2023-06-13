@@ -58,32 +58,7 @@ void Xtrmm<T>::DoTrmm(const Layout layout, const Side side,
   TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
 
   /**
-   * @brief
-   * # 上三角下三角
-   * # 对角
-   * # 左乘右乘
-   * # 行列优先
-   * # 复用B矩阵
-   */
-  auto is_upper_ =
-      ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
-       (triangle == Triangle::kLower && layout == Layout::kRowMajor));
-  auto is_unit_diagonal_ = (diagonal == Diagonal::kUnit) ? true : false;
-
-  /**
    * @brief C = A * B
-   *
-   * right side B_ = B_ * Op(A_)
-   * # col major
-   * ## B_ = B_ * A_、B_ = B_ * OpT(A_)
-   * # row major
-   * ## B_ = A_ * B_、OpT(B_) = A_ * OpT(B_)
-   *
-   * left side B_ = Op(A_) * B_
-   * # col major
-   * ## B_ = A_ * B_、B_ = OpT(A_) * B_
-   * # row major
-   * ## B_ = B_ * A_、OpT(B_) = OpT(B_) * A_
    *
    * # B
    * ## m * n
@@ -101,40 +76,34 @@ void Xtrmm<T>::DoTrmm(const Layout layout, const Side side,
    * ## 假如是A转置，A变为不转置， BC要转置
    * # right side B_ = B_ * Op(A_)
    * ## B_ = B_ * A_ == B_ = A_ * B_
-   * ## B_ = B_ * OpT(A_) == OpT(B) = OpT(B) * A_
+   * ## B_ = B_ * OpT(A_) == B_ = OpT(A_) * B_
    * # left side B_ = Op(A_) * B_
    * ## B_ = A_ * B_ == B_ = B_ * A_
-   * ## B_ = OpT(A_) * B_ == OpT(B_) = A_ * OpT(B_)
+   * ## B_ = OpT(A_) * B_ == B_ = B_ * OpT(A_)
    */
   bool is_right_side_nnn_ =
-      side == Side::kRight && layout == Layout::kColMajor &&
-          a_transpose == Transpose::kNo ||
-      side == Side::kLeft && layout == Layout::kRowMajor &&
-          a_transpose == Transpose::kNo;
-  bool is_right_side_ntn_ = side == Side::kRight &&
-                            layout == Layout::kColMajor &&
-                            a_transpose == Transpose::kYes;
-  bool is_left_side_nnn_ = side == Side::kRight &&
-                               layout == Layout::kRowMajor &&
-                               a_transpose == Transpose::kNo ||
-                           side == Side::kLeft && layout == Layout::kColMajor &&
-                               a_transpose == Transpose::kNo;
-  bool is_left_side_ntt_ = side == Side::kRight &&
-                           layout == Layout::kRowMajor &&
-                           a_transpose == Transpose::kYes;
-  bool is_left_side_tnn_ = side == Side::kLeft && layout == Layout::kColMajor &&
-                           a_transpose == Transpose::kYes;
-  bool is_left_side_tnt_ = side == Side::kLeft && layout == Layout::kRowMajor &&
-                           a_transpose == Transpose::kYes;
-  if ((side == Side::kLeft && layout == Layout::kColMajor &&
+      (side == Side::kRight && layout == Layout::kColMajor &&
        a_transpose == Transpose::kNo) ||
+      (side == Side::kLeft && layout == Layout::kRowMajor &&
+       a_transpose == Transpose::kNo);
+  bool is_right_side_ntn_ =
       (side == Side::kRight && layout == Layout::kColMajor &&
        a_transpose == Transpose::kYes) ||
-      (side == Side::kRight && layout == Layout::kColMajor &&
+      (side == Side::kLeft && layout == Layout::kRowMajor &&
+       a_transpose == Transpose::kYes);
+  bool is_left_side_nnn_ =
+      (side == Side::kRight && layout == Layout::kRowMajor &&
        a_transpose == Transpose::kNo) ||
       (side == Side::kLeft && layout == Layout::kColMajor &&
+       a_transpose == Transpose::kNo);
+  bool is_left_side_tnn_ =
+      (side == Side::kLeft && layout == Layout::kColMajor &&
        a_transpose == Transpose::kYes) ||
-      is_right_side_nnn_ || is_left_side_nnn_ || is_left_side_ntt_) {
+      (side == Side::kRight && layout == Layout::kRowMajor &&
+       a_transpose == Transpose::kYes);
+  bool is_float_ = typeid(T) == typeid(float);
+  if (is_float_ && (is_right_side_nnn_ || is_right_side_ntn_ ||
+                    is_left_side_nnn_ || is_left_side_tnn_)) {
     std::string build_option = "";
     std::string clBlast_build_option = "CLBLAST_BUILD_OPTIONS";
     std::string option_str = "";
@@ -149,32 +118,15 @@ void Xtrmm<T>::DoTrmm(const Layout layout, const Side side,
     }
     setenv(clBlast_build_option.c_str(), option_str.c_str(), 1);
 
-    //     auto xtrmmJm = XtrmmJm<T>(option_str.c_str(), queue_,
-    //     Routine::event_,
-    //                               std::string(""), {}, PrecisionValue<T>(),
-    //                               {},
-    //                               {
-    // #include "../../kernels/level3/sgemm_common.opencl"
-    // #include "../../kernels/level3/strmm_common.opencl"
-    // #include "../../kernels/level3/strmm_left_nnn.opencl"
-    // #include "../../kernels/level3/strmm_left_ntt.opencl"
-    // #include "../../kernels/level3/strmm_left_tnn.opencl"
-    // #include "../../kernels/level3/strmm_nt.opencl"
-    // #include "../../kernels/level3/strmm_right_nnn.opencl"
-    // #include "../../kernels/level3/strmm_right_ntn.opencl"
-    // #include "../../kernels/level3/strmm_right_tnt.opencl"
-    //                               });
     auto xtrmmJm = XtrmmJm<T>(option_str.c_str(), queue_, Routine::event_,
                               std::string(""), {}, PrecisionValue<T>(), {},
                               {
 #include "../../kernels/level3/sgemm_common.opencl"
 #include "../../kernels/level3/strmm_common.opencl"
 #include "../../kernels/level3/strmm_left_nnn.opencl"
-#include "../../kernels/level3/strmm_left_ntt.opencl"
 #include "../../kernels/level3/strmm_left_tnn.opencl"
 #include "../../kernels/level3/strmm_right_nnn.opencl"
 #include "../../kernels/level3/strmm_right_ntn.opencl"
-#include "../../kernels/level3/strmm_right_tnt.opencl"
                               });
     xtrmmJm.DoTrmm(layout, side, triangle, a_transpose, diagonal, m, n, alpha,
                    a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld);
@@ -387,7 +339,6 @@ void XtrmmJm<T>::DoTrmm(const Layout layout, const Side side,
   Buffer<T> c_buffer_ = b_buffer;
   size_t c_offset_ = b_offset;
   size_t c_ld_ = b_ld;
-  Transpose c_transpose_ = Transpose::kNo;
   if (!is_left_) {
     a_buffer_ = b_buffer;
     a_offset_ = b_offset;
@@ -425,35 +376,17 @@ void XtrmmJm<T>::DoTrmm(const Layout layout, const Side side,
     block_dim_x_ = block_dim_x_ >= 8 ? ceil(double(block_dim_x_) / 8.0f) * 8
                                      : block_dim_x_;
     if (a_transpose_ == Transpose::kNo) { // B = A * B == B = A * B == NNN
-      if (b_transpose_ == Transpose::kNo) {
-        kernel_name_ = "XtrmmLeftNNN";
-        if (is_upper_) {
-          for (int j = 0; j < block_dim_y_; ++j) {
-            for (int i = 0; i < block_dim_x_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_y_ + j);
-            }
-          }
-        } else {
-          for (int j = block_dim_y_ - 1; j >= 0; --j) {
-            for (int i = 0; i < block_dim_x_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_y_ + j);
-            }
+      kernel_name_ = "XtrmmLeftNNN";
+      if (is_upper_) {
+        for (int j = 0; j < block_dim_y_; ++j) {
+          for (int i = 0; i < block_dim_x_; ++i) {
+            valid_block_index_buffer_host_.push_back(i * block_dim_y_ + j);
           }
         }
-      } else if (b_transpose_ ==
-                 Transpose::kYes) { // OpT(B) = A * OpT(B) == NTT
-        kernel_name_ = "XtrmmLeftNTT";
-        if (is_upper_) {
-          for (int j = 0; j < block_dim_y_; ++j) {
-            for (int i = 0; i < block_dim_x_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_y_ + j);
-            }
-          }
-        } else {
-          for (int j = block_dim_y_ - 1; j >= 0; --j) {
-            for (int i = 0; i < block_dim_x_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_y_ + j);
-            }
+      } else {
+        for (int j = block_dim_y_ - 1; j >= 0; --j) {
+          for (int i = 0; i < block_dim_x_; ++i) {
+            valid_block_index_buffer_host_.push_back(i * block_dim_y_ + j);
           }
         }
       }
@@ -481,34 +414,17 @@ void XtrmmJm<T>::DoTrmm(const Layout layout, const Side side,
     block_dim_y_ = block_dim_y_ >= 8 ? ceil(double(block_dim_y_) / 8.0f) * 8
                                      : block_dim_y_;
     if (b_transpose_ == Transpose::kNo) { // B = B * A == B = B * A == NNN
-      if (a_transpose_ == Transpose::kNo) {
-        kernel_name_ = "XtrmmRightNNN";
-        if (is_upper_) {
-          for (int j = block_dim_x_ - 1; j >= 0; --j) {
-            for (int i = 0; i < block_dim_y_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_x_ + j);
-            }
-          }
-        } else {
-          for (int j = 0; j < block_dim_x_; j++) {
-            for (int i = 0; i < block_dim_y_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_x_ + j);
-            }
+      kernel_name_ = "XtrmmRightNNN";
+      if (is_upper_) {
+        for (int j = block_dim_x_ - 1; j >= 0; --j) {
+          for (int i = 0; i < block_dim_y_; ++i) {
+            valid_block_index_buffer_host_.push_back(i * block_dim_x_ + j);
           }
         }
-      } else { // OpT(B) = OpT(B) * A_ == NTT
-        kernel_name_ = "XtrmmRightTNT";
-        if (is_upper_) {
-          for (int j = block_dim_x_ - 1; j >= 0; --j) {
-            for (int i = 0; i < block_dim_y_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_x_ + j);
-            }
-          }
-        } else {
-          for (int j = 0; j < block_dim_x_; j++) {
-            for (int i = 0; i < block_dim_y_; ++i) {
-              valid_block_index_buffer_host_.push_back(i * block_dim_x_ + j);
-            }
+      } else {
+        for (int j = 0; j < block_dim_x_; j++) {
+          for (int i = 0; i < block_dim_y_; ++i) {
+            valid_block_index_buffer_host_.push_back(i * block_dim_x_ + j);
           }
         }
       }
@@ -544,7 +460,6 @@ void XtrmmJm<T>::DoTrmm(const Layout layout, const Side side,
   }
   Buffer<int> cpp_valid_block_index_buffer_(valid_block_index_buffer_);
 
-  std::cerr << "kernel_name_:" << kernel_name_ << std::endl;
   auto kernel_ = Kernel(program_, kernel_name_);
 
   kernel_.SetArgument(0, static_cast<int>(m_));

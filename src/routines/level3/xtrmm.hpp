@@ -114,5 +114,4 @@ protected:
 // =================================================================================================
 } // namespace clblast
 
-// CLBLAST_ROUTINES_XTRMM_H_
-#endif
+#endif // CLBLAST_ROUTINES_XTRMM_H_

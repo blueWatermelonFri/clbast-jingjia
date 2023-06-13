@@ -9,16 +9,10 @@ strmm_directRightNNN(const int mgrid, const int ngrid, const int kSizeM,
                      const int b_ld, __global realMDD *cgm, const int c_offset,
                      const int c_ld, __local realMDD *alm, __local realMDD *blm,
                      const int is_unit_diagonal_, const int block_dim_x) {
-  // a_conjugate == b_conjugate == c_transpose = 0
-  //__private const int mgrid = get_global_id(0) / J_MDIMCD; // Groupid
-  //__private const int ngrid = get_global_id(1) / J_NDIMCD;
   __private const int mlid = get_local_id(0);
   __private const int nlid = get_local_id(1);
-  // __private const int gid = get_global_linear_id() / J_MDIMCD / J_NDIMCD;
   __private const int lid = get_local_linear_id();
-  // __private const int lid = get_local_id(1) * get_local_size(0) +
-  // get_local_id(0);
-  __private const int lsize = J_MDIMCD * J_NDIMCD;
+
   __private const float alpha = arg_alpha;
   __private const float beta = arg_beta;
 
@@ -50,73 +44,71 @@ strmm_directRightNNN(const int mgrid, const int ngrid, const int kSizeM,
     cpd[_i].w = 0;
   }
 
-  // Loop over K
-  bool a_direct = a_ld % J_VW == 0 && a_offset % J_VW == 0;
-  bool b_direct = b_ld % J_VW == 0 && b_offset % J_VW == 0;
-  int kwg = 0;
-  int kwg_end = kSizeK;
-  // TODO
+  {
+    bool a_direct = a_ld % J_VW == 0 && a_offset % J_VW == 0;
+    bool b_direct = b_ld % J_VW == 0 && b_offset % J_VW == 0;
+    // TODO
 #ifdef _LOWER
-  kwg = (ngrid)*J_WGDM;
+    int kwg = (ngrid)*J_WGDN;
+    const int kwg_end = kSizeK;
 #else
-  kwg_end = (ngrid + 1) * J_WGDM;
+    int kwg = 0;
+    const int kwg_end = (ngrid + 1) * J_WGDN;
 #endif
-  for (; kwg < kwg_end; kwg += J_WGDK) {
-    // Load A and B to local memory
-    if (kSizeK - kwg >= J_WGDK && a_direct) {
-      a_global_to_local_vectorizeN(agm, alm, a_offset, a_ld, kwg, 0, mgrid, lid,
-                                   kSizeM, kSizeK);
-    } else {
-      a_global_to_local_scalarN(agm, alm, a_offset, a_ld, kwg, 0, mgrid, lid,
-                                kSizeM, kSizeK);
+    for (; kwg < kwg_end; kwg += J_WGDK) {
+      // Load A and B to local memory
+      if (kSizeK - kwg >= J_WGDK && a_direct) {
+        a_global_to_local_vectorizeN(agm, alm, a_offset, a_ld, kwg, 0, mgrid,
+                                     lid, kSizeM, kSizeK);
+      } else {
+        a_global_to_local_scalarN(agm, alm, a_offset, a_ld, kwg, 0, mgrid, lid,
+                                  kSizeM, kSizeK);
+      }
+      if (kSizeK - kwg >= J_WGDK && b_direct) {
+        triangle_b_global_to_local_vectorizeN(bgm, blm, b_offset, b_ld, kwg,
+                                              ngrid, lid, kSizeN, kSizeK,
+                                              is_unit_diagonal_);
+      } else {
+        triangle_b_global_to_local_scalarN(bgm, blm, b_offset, b_ld, kwg, ngrid,
+                                           lid, kSizeN, kSizeK,
+                                           is_unit_diagonal_);
+      }
+      barrier(CLK_LOCAL_MEM_FENCE);
+
+      __private int moffset = mlid;
+      __private int noffset = nlid;
+      for (int _kli = 0; _kli < J_WGDK; _kli++) {
+        /** Load A and B from local memory to register */
+        apd[0] = alm[moffset];
+        apd[1] = alm[moffset + 16];
+        bpd[0] = blm[noffset];
+        bpd[1] = blm[noffset + 16];
+
+        /** Calculate */
+        cpd[0] += apd[0] * bpd[0].x;
+        cpd[1] += apd[1] * bpd[0].x;
+        cpd[2] += apd[0] * bpd[0].y;
+        cpd[3] += apd[1] * bpd[0].y;
+        cpd[4] += apd[0] * bpd[0].z;
+        cpd[5] += apd[1] * bpd[0].z;
+        cpd[6] += apd[0] * bpd[0].w;
+        cpd[7] += apd[1] * bpd[0].w;
+        cpd[8] += apd[0] * bpd[1].x;
+        cpd[9] += apd[1] * bpd[1].x;
+        cpd[10] += apd[0] * bpd[1].y;
+        cpd[11] += apd[1] * bpd[1].y;
+        cpd[12] += apd[0] * bpd[1].z;
+        cpd[13] += apd[1] * bpd[1].z;
+        cpd[14] += apd[0] * bpd[1].w;
+        cpd[15] += apd[1] * bpd[1].w;
+
+        moffset += 32;
+        noffset += 32;
+      }
+
+      barrier(CLK_LOCAL_MEM_FENCE);
     }
-    if (kSizeK - kwg >= J_WGDK && b_direct) {
-      // TODO
-      triangle_b_global_to_local_vectorizeN(bgm, blm, b_offset, b_ld, kwg, ngrid,
-                                         lid, kSizeN, kSizeK,
-                                         is_unit_diagonal_);
-    } else {
-      // TODO
-      triangle_b_global_to_local_scalarN(bgm, blm, b_offset, b_ld, kwg, ngrid,
-                                         lid, kSizeN, kSizeK,
-                                         is_unit_diagonal_);
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
-
-    __private int moffset = mlid;
-    __private int noffset = nlid;
-    for (int _kli = 0; _kli < J_WGDK; _kli++) {
-      /** Load A and B from local memory to register */
-      apd[0] = alm[moffset];
-      apd[1] = alm[moffset + 16];
-      bpd[0] = blm[noffset];
-      bpd[1] = blm[noffset + 16];
-
-      /** Calculate */
-      cpd[0] += apd[0] * bpd[0].x;
-      cpd[1] += apd[1] * bpd[0].x;
-      cpd[2] += apd[0] * bpd[0].y;
-      cpd[3] += apd[1] * bpd[0].y;
-      cpd[4] += apd[0] * bpd[0].z;
-      cpd[5] += apd[1] * bpd[0].z;
-      cpd[6] += apd[0] * bpd[0].w;
-      cpd[7] += apd[1] * bpd[0].w;
-      cpd[8] += apd[0] * bpd[1].x;
-      cpd[9] += apd[1] * bpd[1].x;
-      cpd[10] += apd[0] * bpd[1].y;
-      cpd[11] += apd[1] * bpd[1].y;
-      cpd[12] += apd[0] * bpd[1].z;
-      cpd[13] += apd[1] * bpd[1].z;
-      cpd[14] += apd[0] * bpd[1].w;
-      cpd[15] += apd[1] * bpd[1].w;
-
-      moffset += 32;
-      noffset += 32;
-    }
-
-    barrier(CLK_LOCAL_MEM_FENCE);
   }
-
   // Store C to global memory.
   // Scalar version is supported.
   // If add this part into an inline function, the performance will be worse.
@@ -170,13 +162,9 @@ __kernel void XtrmmRightNNN(
     const int _block_size, const int _real_block_nums) {
   const int real_global_block_index = get_group_id(0);
   const int block_dim_x = (kSizeK + J_WGDN - 1) / J_WGDN;
-
-  // __private const int lid = get_local_linear_id();
-  __private const int lid =
-      get_local_id(1) * get_local_size(0) + get_local_id(0);
+  __private const int lid = get_local_linear_id();
 
   __local realMDD alm[J_WGDM * J_WGDK / J_VW];
-
   __local realMDD blm[J_WGDN * J_WGDK / J_VW];
 
   alm[lid] = 0.0f;

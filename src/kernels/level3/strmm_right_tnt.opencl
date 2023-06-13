@@ -51,6 +51,8 @@ strmm_directRightTNT(const int mgrid, const int ngrid, const int kSizeM,
   // Loop over K
   bool a_direct = a_ld % J_VW == 0 && a_offset % J_VW == 0;
   bool b_direct = b_ld % J_VW == 0 && b_offset % J_VW == 0;
+  int kwg = 0;
+  int kwg_end = kSizeK;
 #ifdef _LOWER
   kwg = (mgrid)*J_WGDN;
 #else
