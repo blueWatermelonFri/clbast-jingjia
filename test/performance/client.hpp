@@ -96,6 +96,7 @@ class Client {
 
   // Extra arguments
   bool warm_up_; // if enabled, do a warm-up run first before measuring execution time
+  bool cl_event_timer_; // use clGetEventProfilingInfo() as timer for performance data
 };
 
 // =================================================================================================

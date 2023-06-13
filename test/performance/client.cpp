@@ -149,6 +149,12 @@ Arguments<U> Client<T,U>::ParseArguments(int argc, char *argv[], const size_t le
   args.no_abbrv       = CheckArgument(command_line_args, help, kArgNoAbbreviations);
   args.full_statistics= CheckArgument(command_line_args, help, kArgFullStatistics);
   warm_up_            = CheckArgument(command_line_args, help, kArgWarmUp);
+  cl_event_timer_     = CheckArgument(command_line_args, help, kArgClEventTimer);
+
+  // disable cblas comparison
+  if(cl_event_timer_){
+    args.compare_cblas = 0;
+  }
 
   // Parse the optional JSON file name arguments
   const auto tuner_files_default = std::string{"<none>"};
@@ -278,7 +284,7 @@ void Client<T,U>::PerformanceTest(Arguments<U> &args, const SetMetric set_sizes)
       TimeResult time_cublas;
       try {
         time_cublas = TimedExecution(args.num_runs, args, buffers_cuda, queue, run_reference3_, "cuBLAS");
-      } catch (std::runtime_error e) { }
+      } catch (std::runtime_error &e) { }
       CUDAToHost(args, buffers_cuda, buffers_host, buffers_out_);
       HostToDevice(args, buffers, buffers_host, queue, buffers_out_);
       timings.push_back(std::pair<std::string, TimeResult>("cuBLAS", time_cublas));
@@ -358,6 +364,8 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
   auto timings = std::vector<double>(num_runs);
   for (auto &timing: timings) {
     // Executes the main computation
+    auto start_time = std::chrono::steady_clock::now();
+
     try {
       status = run_blas(args, buffers, queue, event);
     } catch (...) { status = static_cast<StatusCode>(kUnknownError); }
@@ -366,7 +374,12 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
     }
 
     // Records and stores the end-time
-    timing = get_time(event);
+    if(cl_event_timer_){
+      timing = get_time(event);
+    } else {
+      auto elapsed_time = std::chrono::steady_clock::now() - start_time;
+      timing = std::chrono::duration<double,std::milli>(elapsed_time).count();
+    }
   }
 
   // Compute statistics
