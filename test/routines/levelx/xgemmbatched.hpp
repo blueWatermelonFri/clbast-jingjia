@@ -107,7 +107,7 @@ class TestXgemmBatched {
                           std::vector<T>&, std::vector<T>&) {} // N/A for this routine
 
   // Describes how to run the CLBlast routine
-  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
     // Relaxed requirement on ld_a and ld_b within the library, this is here to match clBLAS
     auto a_rotated = (args.layout == Layout::kColMajor && args.a_transpose != Transpose::kNo) ||
                      (args.layout == Layout::kRowMajor && args.a_transpose == Transpose::kNo);
@@ -119,7 +119,6 @@ class TestXgemmBatched {
     if (args.b_ld < b_one) { return StatusCode::kInvalidLeadDimB; }
     #ifdef OPENCL_API
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = GemmBatched(args.layout, args.a_transpose, args.b_transpose,
                                 args.m, args.n, args.k, args.alphas.data(),
                                 buffers.a_mat(), args.a_offsets.data(), args.a_ld,
@@ -127,7 +126,7 @@ class TestXgemmBatched {
                                 buffers.c_mat(), args.c_offsets.data(), args.c_ld,
                                 args.batch_count,
                                 &queue_plain, &event);
-      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); clReleaseEvent(event); }
+      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); }
     #elif CUDA_API
       auto status = GemmBatched(args.layout, args.a_transpose, args.b_transpose,
                                 args.m, args.n, args.k, args.alphas.data(),
@@ -143,7 +142,7 @@ class TestXgemmBatched {
 
   // Describes how to run the clBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CLBLAS
-    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
       auto queue_plain = queue();
       for (auto batch = size_t{0}; batch < args.batch_count; ++batch) {
         auto event = cl_event{};
@@ -166,7 +165,7 @@ class TestXgemmBatched {
 
   // Describes how to run the CPU BLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CBLAS
-    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &) {
+    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &, cl_event &event) {
       for (auto batch = size_t{0}; batch < args.batch_count; ++batch) {
         cblasXgemm(convertToCBLAS(args.layout),
                    convertToCBLAS(args.a_transpose),
@@ -182,7 +181,7 @@ class TestXgemmBatched {
 
   // Describes how to run the cuBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CUBLAS
-    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &) {
+    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &, cl_event &event) {
       for (auto batch = size_t{0}; batch < args.batch_count; ++batch) {
         auto status = cublasXgemm(reinterpret_cast<cublasHandle_t>(args.cublas_handle), args.layout,
                                   convertToCUBLAS(args.a_transpose),

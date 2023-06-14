@@ -104,16 +104,15 @@ public:
                           std::vector<T>&, std::vector<T>&) {} // N/A for this routine
 
   // Describes how to run the CLBlast routine
-  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
 #ifdef OPENCL_API
     auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = Had(args.n, args.alpha,
                         buffers.x_vec(), args.x_offset, args.x_inc,
                         buffers.y_vec(), args.y_offset, args.y_inc, args.beta,
                         buffers.c_mat(), 0, 1, // used for 'vector z'
                         &queue_plain, &event);
-      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); clReleaseEvent(event); }
+      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); }
 #elif CUDA_API
     auto status = Had(args.n, args.alpha,
                       buffers.x_vec(), args.x_offset, args.x_inc,
@@ -127,7 +126,7 @@ public:
 
   // Describes how to run a naive version of the routine (for correctness/performance comparison).
   // Note that a proper clBLAS or CPU BLAS comparison is not available for non-BLAS routines.
-  static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
     auto buffers_host = BuffersHost<T>();
     DeviceToHost(args, buffers, buffers_host, queue, BuffersIn());
     const auto status = RunReference(args, buffers_host);
@@ -135,10 +134,10 @@ public:
     return status;
   }
 
-  static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue&) {
+  static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue&, cl_event&) {
     return RunReference(args, buffers_host);
   }
-  static StatusCode RunReference3(const Arguments<T> &, BuffersCUDA<T> &, Queue &) {
+  static StatusCode RunReference3(const Arguments<T> &, BuffersCUDA<T> &, Queue &, cl_event &event) {
     return StatusCode::kUnknownError;
   }
 
