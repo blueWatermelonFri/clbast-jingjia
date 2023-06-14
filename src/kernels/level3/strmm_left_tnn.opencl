@@ -1,5 +1,4 @@
 R"(
-
 __kernel void XtrmmLeftTNN(const int kSizeM, const int kSizeN, const int kSizeK,
                            const real arg_alpha, const real arg_beta,
                            __global realMDD *restrict agm, const int a_offset,
@@ -9,78 +8,53 @@ __kernel void XtrmmLeftTNN(const int kSizeM, const int kSizeN, const int kSizeK,
                            const int c_ld, const int is_unit_diagonal_,
                            __global int *_valid_block_index_gm,
                            const int _block_size, const int _real_block_nums) {
+
   const int real_global_block_index = get_group_id(0);
   const int block_dim_x = (kSizeK + J_WGDN - 1) / J_WGDN;
-
   __private const int lid = get_local_linear_id();
   __private const int mlid = get_local_id(0);
   __private const int nlid = get_local_id(1);
 
+  __private const float alpha = arg_alpha;
+
   __local realMDD alm[J_WGDM * J_WGDK / J_VW];
   __local realMDD blm[J_WGDN * J_WGDK / J_VW];
-  // alm[lid] = 0.0f;
-  // blm[lid] = 0.0f;
-  // alm[lid + 256] = 0.0f;
-  // blm[lid + 256] = 0.0f;
-
-  __local int block_index_local[1];
-  // block_index_local[0] = 0;
-  // barrier(CLK_LOCAL_MEM_FENCE);
-
-  // int *global_block_index_ptr = _valid_block_index_gm;
+  /**
+   * Register (realMDD):
+   *     apd: J_MWID / 4 = 8 / 4 = 2
+   *     bpd: J_MWID / 4 = 8 / 4 = 2
+   *     cpd: J_NWID * J_MWID / 4 = 8 * 8 / 4 = 16
+   *     20 registers in total.
+   */
+  __private realMDD apd[J_MWID / J_VW];
+  __private realMDD bpd[J_NWID / J_VW];
+  __private realMDD cpd[J_NWID * J_MWID / J_VW];
 
   for (int i = 0; i < _block_size; i += _real_block_nums) {
     if (real_global_block_index + i >= _block_size) {
       return;
     }
-    if (lid == 0) {
-      block_index_local[0] = _valid_block_index_gm[real_global_block_index + i];
-    }
-    barrier(CLK_LOCAL_MEM_FENCE);
 
-    int ngrid = block_index_local[0] / block_dim_x;
-    int mgrid = block_index_local[0] % block_dim_x;
+    const int block_index_local =
+        _valid_block_index_gm[real_global_block_index + i];
 
-    __private const float alpha = arg_alpha;
-    // __private const float beta = arg_beta;
-
-    /**
-      Register (realMDD):
-          apd: J_MWID / 4 = 8 / 4 = 2
-          bpd: J_MWID / 4 = 8 / 4 = 2
-          cpd: J_NWID * J_MWID / 4 = 8 * 8 / 4 = 16
-          20 registers in total.
-     */
-    __private realMDD apd[J_MWID / J_VW];
-    __private realMDD bpd[J_NWID / J_VW];
-    __private realMDD cpd[J_NWID * J_MWID / J_VW];
-
-    /**
-    Local memory (float4):
-    alm: J_WGDM * J_WGDK = 128 * 16 * 4B(float) = 8KB
-    blm: J_WGDN * J_WGDK = 128 * 16 * 4B(float) = 8KB
-    16KB local memory is used in total.
-    */
-    // __local float4 alm[J_WGDM * J_WGDK / J_VW];
-    // __local float4 blm[J_WGDN * J_WGDK / J_VW];
+    const int ngrid = block_index_local / block_dim_x;
+    const int mgrid = block_index_local % block_dim_x;
 
     // Initialize private memory
     for (int _i = 0; _i < J_MWID * J_NWID / J_VW; _i++) {
-      cpd[_i].x = 0;
-      cpd[_i].y = 0;
-      cpd[_i].z = 0;
-      cpd[_i].w = 0;
+      cpd[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     bool a_direct = a_ld % J_VW == 0 && a_offset % J_VW == 0;
     bool b_direct = b_ld % J_VW == 0 && b_offset % J_VW == 0;
-
 #ifdef _LOWER
-    int kwg = (mgrid)*J_WGDN;
+    int kwg = (mgrid)*J_WGDM;
     const int kwg_end = kSizeK;
 #else
     int kwg = 0;
-    const int kwg_end = (mgrid + 1) * J_WGDN;
+    const int kwg_end =
+        (mgrid + 1) * J_WGDM > kSizeK ? kSizeK : (mgrid + 1) * J_WGDM;
 #endif
     for (; kwg < kwg_end; kwg += J_WGDK) {
       // Load A and B to local memory
@@ -88,8 +62,6 @@ __kernel void XtrmmLeftTNN(const int kSizeM, const int kSizeN, const int kSizeK,
         triangle_a_global_to_local_vectorizeT(agm, alm, a_offset, a_ld, kwg,
                                               mgrid, lid, kSizeM, kSizeK,
                                               is_unit_diagonal_);
-        // v2_a_global_to_local_vectorizeT(agm, alm, a_offset, a_ld, kwg,
-        //                                       mgrid, lid, kSizeM, kSizeK);
       } else {
         const int lid_div_4 = lid >> 2;
         const int lid_mod_4 = lid & 3;
@@ -285,6 +257,7 @@ __kernel void XtrmmLeftTNN(const int kSizeM, const int kSizeN, const int kSizeK,
         alm_base -= J_WGDM;
         ((float *)alm)[alm_base] = tmp.x;
       }
+      barrier(CLK_LOCAL_MEM_FENCE);
       if (kSizeK - kwg >= J_WGDK && b_direct) {
         v2_b_global_to_local_vectorizeN(bgm, blm, b_offset, b_ld, kwg, ngrid,
                                         lid, kSizeN, kSizeK);

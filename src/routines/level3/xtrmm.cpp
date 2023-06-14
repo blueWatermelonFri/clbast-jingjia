@@ -112,16 +112,17 @@ void Xtrmm<T>::DoTrmm(const Layout layout, const Side side,
          (triangle == Triangle::kLower && layout == Layout::kRowMajor));
     if (!is_upper) {
       option_str += std::string("-D_LOWER ");
+      // std::cout << "lower" << std::endl;
     }
     if (diagonal == Diagonal::kUnit) {
       option_str += std::string("-D_UNIT ");
+      // std::cout << "unit" << std::endl;
     }
     setenv(clBlast_build_option.c_str(), option_str.c_str(), 1);
 
     auto xtrmmJm = XtrmmJm<T>(option_str.c_str(), queue_, Routine::event_,
                               std::string(""), {}, PrecisionValue<T>(), {},
                               {
-#include "../../kernels/level3/sgemm_common.opencl"
 #include "../../kernels/level3/strmm_common.opencl"
 #include "../../kernels/level3/strmm_left_nnn.opencl"
 #include "../../kernels/level3/strmm_left_tnn.opencl"
@@ -325,8 +326,8 @@ void XtrmmJm<T>::DoTrmm(const Layout layout, const Side side,
   size_t m_ = m;
   size_t n_ = n;
   size_t k_ = is_left_ ? m : n;
-  T beta_ = ConstantZero<T>();
-  T alpha_ = alpha;
+  const T beta_ = ConstantZero<T>();
+  const T alpha_ = alpha;
 
   Buffer<T> a_buffer_ = a_buffer;
   size_t a_offset_ = a_offset;
