@@ -18,6 +18,8 @@
 #include "utilities/utilities.hpp"
 #include "test/correctness/testblas.hpp"
 
+bool clblast::GlobalTestOption::isConvGemm = false;
+
 namespace clblast {
 // =================================================================================================
 
@@ -65,13 +67,22 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   const auto max_matvec = *std::max_element(kMatrixVectorDims.begin(), kMatrixVectorDims.end());
   const auto max_offset = *std::max_element(kOffsets.begin(), kOffsets.end());
   const auto max_batch_count = *std::max_element(kBatchCounts.begin(), kBatchCounts.end());
+  const auto max_channel = *std::max_element(kChannelValues.begin(), kChannelValues.end());
+  const auto max_numKernels = *std::max_element(kNumKernels.begin(), kNumKernels.end());
+  const auto max_kernelSize = *std::max_element(kKernelSizes.begin(), kKernelSizes.end());
 
   // Creates test input data. Adds a 'canary' region to detect buffer overflows
   x_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
   y_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
-  a_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
-  b_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
-  c_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+  if (clblast::GlobalTestOption::isConvGemm) {
+    a_source_.resize(max_batch_count * max_channel * max_mat * max_mat + max_offset + kCanarySize);
+    b_source_.resize(max_numKernels * max_channel * max_kernelSize * max_kernelSize + max_offset + kCanarySize);
+    c_source_.resize(max_batch_count * max_numKernels * max_mat * max_mat + max_offset + kCanarySize);
+  } else {
+    a_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+    b_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+    c_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+  }
   ap_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_mat, max_matvec) + max_offset + kCanarySize);
   scalar_source_.resize(max_batch_count * std::max(max_mat, max_matvec) + max_offset + kCanarySize);
   std::mt19937 mt(kSeed);

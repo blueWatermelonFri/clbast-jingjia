@@ -26,6 +26,10 @@
 namespace clblast {
 // =================================================================================================
 
+struct GlobalTestOption {
+  static bool isConvGemm;
+};
+
 // See comment at top of file for a description of the class
 template <typename T, typename U>
 class TestBlas: public Tester<T,U> {
