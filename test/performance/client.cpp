@@ -149,6 +149,12 @@ Arguments<U> Client<T,U>::ParseArguments(int argc, char *argv[], const size_t le
   args.no_abbrv       = CheckArgument(command_line_args, help, kArgNoAbbreviations);
   args.full_statistics= CheckArgument(command_line_args, help, kArgFullStatistics);
   warm_up_            = CheckArgument(command_line_args, help, kArgWarmUp);
+  cl_event_timer_     = CheckArgument(command_line_args, help, kArgClEventTimer);
+
+  // disable cblas comparison
+  if(cl_event_timer_){
+    args.compare_cblas = 0;
+  }
 
   // Parse the optional JSON file name arguments
   const auto tuner_files_default = std::string{"<none>"};
@@ -278,7 +284,7 @@ void Client<T,U>::PerformanceTest(Arguments<U> &args, const SetMetric set_sizes)
       TimeResult time_cublas;
       try {
         time_cublas = TimedExecution(args.num_runs, args, buffers_cuda, queue, run_reference3_, "cuBLAS");
-      } catch (std::runtime_error e) { }
+      } catch (std::runtime_error &e) { }
       CUDAToHost(args, buffers_cuda, buffers_host, buffers_out_);
       HostToDevice(args, buffers, buffers_host, queue, buffers_out_);
       timings.push_back(std::pair<std::string, TimeResult>("cuBLAS", time_cublas));
@@ -309,6 +315,30 @@ void Client<T,U>::PerformanceTest(Arguments<U> &args, const SetMetric set_sizes)
 
 // =================================================================================================
 
+static double get_time(cl_event &event) {
+    cl_ulong start_time = (cl_ulong)0;
+    cl_ulong end_time   = (cl_ulong)0;
+    size_t return_bytes;
+    cl_int err;
+
+    err = clGetEventProfilingInfo(event,
+                                    CL_PROFILING_COMMAND_START,
+                                    sizeof(cl_ulong),
+                                    &start_time, &return_bytes);
+    err = clGetEventProfilingInfo(event,
+                                    CL_PROFILING_COMMAND_END,
+                                    sizeof(cl_ulong),
+                                    &end_time,
+                                    &return_bytes);
+
+    if (err != CL_SUCCESS) {
+      throw std::runtime_error("Error when getting profiling info\n");
+    }
+    return (((double)(end_time - start_time)) / 1000000.0);
+}
+
+// =================================================================================================
+
 // Creates a vector of timing results, filled with execution times of the 'main computation'. The
 // timing is performed using the milliseconds chrono functions. The function returns the minimum
 // value found in the vector of timing results. The return value is in milliseconds.
@@ -318,11 +348,12 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
                                                              BufferType &buffers, Queue &queue,
                                                              RoutineType run_blas, const std::string &library_name) {
   auto status = StatusCode::kSuccess;
+  auto event = cl_event{};
 
   // Do an optional warm-up to omit compilation times and initialisations from the measurements
   if (warm_up_) {
     try {
-      status = run_blas(args, buffers, queue);
+      status = run_blas(args, buffers, queue, event);
     } catch (...) { status = static_cast<StatusCode>(kUnknownError); }
     if (status != StatusCode::kSuccess) {
       throw std::runtime_error(library_name+" error: "+ToString(static_cast<int>(status)));
@@ -332,19 +363,23 @@ typename Client<T,U>::TimeResult Client<T,U>::TimedExecution(const size_t num_ru
   // Start the timed part
   auto timings = std::vector<double>(num_runs);
   for (auto &timing: timings) {
+    // Executes the main computation
     auto start_time = std::chrono::steady_clock::now();
 
-    // Executes the main computation
     try {
-      status = run_blas(args, buffers, queue);
+      status = run_blas(args, buffers, queue, event);
     } catch (...) { status = static_cast<StatusCode>(kUnknownError); }
     if (status != StatusCode::kSuccess) {
       throw std::runtime_error(library_name+" error: "+ToString(static_cast<int>(status)));
     }
 
     // Records and stores the end-time
-    auto elapsed_time = std::chrono::steady_clock::now() - start_time;
-    timing = std::chrono::duration<double,std::milli>(elapsed_time).count();
+    if(cl_event_timer_){
+      timing = get_time(event);
+    } else {
+      auto elapsed_time = std::chrono::steady_clock::now() - start_time;
+      timing = std::chrono::duration<double,std::milli>(elapsed_time).count();
+    }
   }
 
   // Compute statistics

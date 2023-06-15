@@ -86,7 +86,7 @@ class TestBlas: public Tester<T,U> {
                                          std::vector<T>&, std::vector<T>&,
                                          std::vector<T>&, std::vector<T>&, std::vector<T>&,
                                          std::vector<T>&, std::vector<T>&)>;
-  using Routine = std::function<StatusCode(const Arguments<U>&, Buffers<T>&, Queue&)>;
+  using Routine = std::function<StatusCode(const Arguments<U>&, Buffers<T>&, Queue&, cl_event&)>;
   using ResultGet = std::function<std::vector<T>(const Arguments<U>&, Buffers<T>&, Queue&)>;
   using ResultIndex = std::function<size_t(const Arguments<U>&, const size_t, const size_t)>;
   using ResultIterator = std::function<size_t(const Arguments<U>&)>;
@@ -133,7 +133,7 @@ template <typename T, typename U> const int TestBlas<T,U>::kSeed = 42; // fixed 
 // Test settings for the regular test. Append to these lists in case more tests are required.
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kVectorDims = { 7, 93, 144, 4096 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kIncrements = { 1, 2, 7 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixDims = { 7, 64, 272,513,1025};
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixDims = { 7, 64, 272, 513, 1024, 1025 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixVectorDims = { 61, 256 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kBandSizes = { 4, 19 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kBatchCounts = { 1, 3 };
@@ -161,7 +161,7 @@ template <typename T, typename U> const std::vector<Diagonal> TestBlas<T,U>::kDi
 
 // Bogus reference function, in case a comparison library is not available
 template <typename T, typename U, typename BufferType>
-static StatusCode ReferenceNotAvailable(const Arguments<U> &, BufferType &, Queue &) {
+static StatusCode ReferenceNotAvailable(const Arguments<U> &, BufferType &, Queue &, cl_event&) {
   return StatusCode::kNotImplemented;
 }
 
@@ -232,10 +232,10 @@ size_t RunTests(int argc, char *argv[], const bool silent, const std::string &na
 
   // Sets the CBLAS reference to test against
   #ifdef CLBLAST_REF_CBLAS
-    auto reference_routine2 = [](const Arguments<U> &args, Buffers<T> &buffers, Queue &queue) -> StatusCode {
+    auto reference_routine2 = [](const Arguments<U> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) -> StatusCode {
       auto buffers_host = BuffersHost<T>();
       DeviceToHost(args, buffers, buffers_host, queue, C::BuffersIn());
-      C::RunReference2(args, buffers_host, queue);
+      C::RunReference2(args, buffers_host, queue, event);
       HostToDevice(args, buffers, buffers_host, queue, C::BuffersOut());
       return StatusCode::kSuccess;
     };
