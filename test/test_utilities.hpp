@@ -34,6 +34,7 @@ constexpr auto kArgStepSize = "step";
 constexpr auto kArgNumSteps = "num_steps";
 constexpr auto kArgWarmUp = "warm_up";
 constexpr auto kArgTunerFiles = "tuner_files";
+constexpr auto kArgClEventTimer = "cl_event_timer";
 
 // The test-specific arguments in string form
 constexpr auto kArgFullTest = "full_test";
