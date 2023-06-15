@@ -14,7 +14,7 @@ namespace
         return (a + b - 1) / b;
     }
 
-    class CTRMM_LNX : public ICTRMMKernel
+    class CTRMM_LNX : public virtual ICTRMMKernel
     {
 
         virtual const char *GetKernelNameByArg(
@@ -33,6 +33,8 @@ namespace
             const auto vec_ldb = (ldb % 2 == 0);
             const auto mnk_blocked = blocked_m && blocked_n;
             const auto vec_ldx = vec_lda && vec_ldb;
+
+            if(off_a > 0 || off_b > 0) return nullptr;
 
             if (mnk_blocked && vec_ldx)
             {

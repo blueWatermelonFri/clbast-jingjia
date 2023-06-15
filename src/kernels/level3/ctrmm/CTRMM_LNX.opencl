@@ -10,7 +10,7 @@
 #define CTRMM_LNX_LBSizeDX 64
 #define CTRMM_LNX_LBSizeDY 64
 
-#define KER_ALIGNED_PACKED_BLOCKED "KernelCTRMM_LNX_PackedAlignedOpt"
+#define KER_ALIGNED_PACKED_BLOCKED "KernelCTRMM_LNX_PackedAligned"
 #define KER_NORMAL "KernelCTRMM_LNX_UnpackedUnaligned"
 
 static const char *CTRMM_LNX_Source = R"(
@@ -57,7 +57,7 @@ static const char *CTRMM_LNX_Source = R"(
 
 #define V4Offset(m) ((m) / 2)
 
-__kernel void KernelCTRMM_LNX_PackedAlignedOpt(
+__kernel void KernelCTRMM_LNX_PackedAligned(
 	///////////////////////////////////
 	const int m, const int n, const int k,
 	////////////////////////////////////////
@@ -66,20 +66,16 @@ __kernel void KernelCTRMM_LNX_PackedAlignedOpt(
 	const int lda, const int ldb, const int ldc,
 	///////////////////////////////////////////////
 	const float alpha_re, const float alpha_im,
-	////////////////////////////////////////////
-	const float beta_re, const float beta_im,
-	////////////////////////////////
-	const int skip,
 	/////////////////////////////////////
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
 	////////////////////////////////////
 	const int im_sign_a, const int im_sign_b, const int diag_phase)
 {
+	//return;
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy
 #define ConjAdjustB ConjAdjust.zwzw
 
-	if (skip) return;
 	// packed thread id
 	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
 #define TIDGx ThreadID.x
@@ -108,8 +104,8 @@ __kernel void KernelCTRMM_LNX_PackedAlignedOpt(
 	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
 	// packed alpha and beta
-	const float4 reg_factor = (float4)(alpha_re, alpha_im, beta_re, beta_im);
-	const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
+	const float4 reg_factor = (float4)(alpha_re, alpha_im, 0, 0);
+	const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, 0, 0);
 
 	// packed loop index.
 	int4 lid = (int4)(0, 0, 0, 0);
@@ -289,10 +285,6 @@ __kernel void KernelCTRMM_LNX_UnpackedUnaligned(
 	const int lda, const int ldb, const int ldc,
 	///////////////////////////////////////////////
 	const float alpha_re, const float alpha_im,
-	////////////////////////////////////////////
-	const float beta_re, const float beta_im,
-	////////////////////////////////
-	const int skip,
 	/////////////////////////////////////
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
 	////////////////////////////////////
@@ -329,8 +321,8 @@ __kernel void KernelCTRMM_LNX_UnpackedUnaligned(
 	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
 	// packed alpha and beta
-	const float4 reg_factor = (float4)(alpha_re, alpha_im, beta_re, beta_im);
-	const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
+	const float4 reg_factor = (float4)(alpha_re, alpha_im, 0, 0);
+	const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, 0, 0);
 
 	// packed loop index.
 	int4 lid = (int4)(0, 0, 0, 0);
@@ -339,28 +331,29 @@ __kernel void KernelCTRMM_LNX_UnpackedUnaligned(
 #define IdxGk lid.w
 #define IdxRk lid.x
 
-	__private float4 reg_c[LMNPart][LMNPart][LVecExt * LVecExt * sizeof(float2) / sizeof(float4)];
-
-	// load C to register
-	// global offset index by float4, 2 complex per ThreadX, 2 complex per
-	// ThreadY
-	// fetch submatrix C [4 parts]
-	reg_c[0][0][0] = (float4)(0, 0, 0, 0);
-	reg_c[0][1][0] = (float4)(0, 0, 0, 0);
-	reg_c[1][0][0] = (float4)(0, 0, 0, 0);
-	reg_c[1][1][0] = (float4)(0, 0, 0, 0);
-	// * right partition
-	reg_c[0][0][1] = (float4)(0, 0, 0, 0);
-	reg_c[0][1][1] = (float4)(0, 0, 0, 0);
-	reg_c[1][0][1] = (float4)(0, 0, 0, 0);
-	reg_c[1][1][1] = (float4)(0, 0, 0, 0);
-
 	// barrier(CLK_LOCAL_MEM_FENCE);
-	//IdxGm = GPIDGx * CGEMM_NT_LBSizeDX;
+	// IdxGm = GPIDGx * CGEMM_NT_LBSizeDX;
 	IdxGn = GPIDGy * CGEMM_NT_LBSizeDY;
 	const int block_m = (m + CGEMM_NT_LBSizeDX - 1) / CGEMM_NT_LBSizeDX;  // start from the last block
 	for (int bmi = block_m - 1; bmi >= 0; bmi--) {
 		IdxGm = bmi * CGEMM_NT_LBSizeDX;
+
+		__private float4 reg_c[LMNPart][LMNPart][LVecExt * LVecExt * sizeof(float2) / sizeof(float4)];
+
+		// load C to register
+		// global offset index by float4, 2 complex per ThreadX, 2 complex per
+		// ThreadY
+		// fetch submatrix C [4 parts]
+		reg_c[0][0][0] = (float4)(0, 0, 0, 0);
+		reg_c[0][1][0] = (float4)(0, 0, 0, 0);
+		reg_c[1][0][0] = (float4)(0, 0, 0, 0);
+		reg_c[1][1][0] = (float4)(0, 0, 0, 0);
+		// * right partition
+		reg_c[0][0][1] = (float4)(0, 0, 0, 0);
+		reg_c[0][1][1] = (float4)(0, 0, 0, 0);
+		reg_c[1][0][1] = (float4)(0, 0, 0, 0);
+		reg_c[1][1][1] = (float4)(0, 0, 0, 0);
+
 		if (compute_phase) {
 			// Loop By K part
 			// Skip if Alpha = 0
@@ -597,6 +590,7 @@ __kernel void KernelCTRMM_LNX_UnpackedUnaligned(
 }
 
 #endif
+
 
 )";
 

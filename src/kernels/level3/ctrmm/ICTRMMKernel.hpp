@@ -35,7 +35,7 @@ namespace clblast
         int GetBConjSign(Transpose ta);
         virtual const char *GetCLSource() = 0;
 
-        template <Triangle LU, Side ASide, Transpose ATrans, Diagonal ADiag>
+        template <Triangle LU, Side ASide, Transpose ATrans, Diagonal ADiag = Diagonal::kNonUnit>
         static ICTRMMKernel &GetKernel();
         static ICTRMMKernel &GetKernel(Triangle, Side, Transpose, Diagonal);
     };
