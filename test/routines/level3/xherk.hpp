@@ -73,16 +73,15 @@ class TestXherk {
                           std::vector<T>&, std::vector<T>&) {} // N/A for this routine
 
   // Describes how to run the CLBlast routine
-  static StatusCode RunRoutine(const Arguments<U> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunRoutine(const Arguments<U> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
     #ifdef OPENCL_API
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = Herk(args.layout, args.triangle, args.a_transpose,
                          args.n, args.k, args.alpha,
                          buffers.a_mat(), args.a_offset, args.a_ld, args.beta,
                          buffers.c_mat(), args.c_offset, args.c_ld,
                          &queue_plain, &event);
-      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); clReleaseEvent(event); }
+      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); }
     #elif CUDA_API
       auto status = Herk(args.layout, args.triangle, args.a_transpose,
                          args.n, args.k, args.alpha,
@@ -96,9 +95,8 @@ class TestXherk {
 
   // Describes how to run the clBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CLBLAS
-    static StatusCode RunReference1(const Arguments<U> &args, Buffers<T> &buffers, Queue &queue) {
+    static StatusCode RunReference1(const Arguments<U> &args, Buffers<T> &buffers, Queue &queue, cl_event& event) {
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = clblasXherk(convertToCLBLAS(args.layout),
                                 convertToCLBLAS(args.triangle),
                                 convertToCLBLAS(args.a_transpose),
@@ -113,7 +111,7 @@ class TestXherk {
 
   // Describes how to run the CPU BLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CBLAS
-    static StatusCode RunReference2(const Arguments<U> &args, BuffersHost<T> &buffers_host, Queue&) {
+    static StatusCode RunReference2(const Arguments<U> &args, BuffersHost<T> &buffers_host, Queue&, cl_event& event) {
       cblasXherk(convertToCBLAS(args.layout),
                  convertToCBLAS(args.triangle),
                  convertToCBLAS(args.a_transpose),
@@ -126,7 +124,7 @@ class TestXherk {
 
   // Describes how to run the cuBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CUBLAS
-    static StatusCode RunReference3(const Arguments<U> &args, BuffersCUDA<T> &buffers, Queue &) {
+    static StatusCode RunReference3(const Arguments<U> &args, BuffersCUDA<T> &buffers, Queue &, cl_event& event) {
       auto status = cublasXherk(reinterpret_cast<cublasHandle_t>(args.cublas_handle), args.layout,
                                 convertToCUBLAS(args.triangle),
                                 convertToCUBLAS(args.a_transpose),

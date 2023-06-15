@@ -72,6 +72,7 @@ size_t RunOverrideTests(int argc, char *argv[], const bool silent, const std::st
   const auto device = Device(platform, device_id);
   const auto context = Context(device);
   auto queue = Queue(context, device);
+  auto event = cl_event{};
 
   // Populate host matrices with some example data
   auto host_a = std::vector<T>(args.m * args.k);
@@ -97,28 +98,28 @@ size_t RunOverrideTests(int argc, char *argv[], const bool silent, const std::st
   // Loops over the valid combinations: run before and run afterwards
   fprintf(stdout, "* Testing OverrideParameters for '%s'\n", routine_name.c_str());
   for (const auto &override_setting : valid_settings) {
-    const auto status_before = example_routine.RunRoutine(args, buffers, queue);
+    const auto status_before = example_routine.RunRoutine(args, buffers, queue, event);
     if (status_before != StatusCode::kSuccess) { errors++; continue; }
 
     // Overrides the parameters
     const auto status = OverrideParameters(device(), kernel_name, precision, override_setting);
     if (status != StatusCode::kSuccess) { errors++; continue; } // error shouldn't occur
 
-    const auto status_after = example_routine.RunRoutine(args, buffers, queue);
+    const auto status_after = example_routine.RunRoutine(args, buffers, queue, event);
     if (status_after != StatusCode::kSuccess) { errors++; continue; }
     passed++;
   }
 
   // Loops over the invalid combinations: run before and run afterwards
   for (const auto &override_setting : invalid_settings) {
-    const auto status_before = example_routine.RunRoutine(args, buffers, queue);
+    const auto status_before = example_routine.RunRoutine(args, buffers, queue, event);
     if (status_before != StatusCode::kSuccess) { errors++; continue; }
 
     // Overrides the parameters
     const auto status = OverrideParameters(device(), kernel_name, precision, override_setting);
     if (status == StatusCode::kSuccess) { errors++; continue; } // error should occur
 
-    const auto status_after = example_routine.RunRoutine(args, buffers, queue);
+    const auto status_after = example_routine.RunRoutine(args, buffers, queue, event);
     if (status_after != StatusCode::kSuccess) { errors++; continue; }
     passed++;
   }

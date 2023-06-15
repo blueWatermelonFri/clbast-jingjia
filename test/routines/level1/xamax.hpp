@@ -68,15 +68,14 @@ class TestXamax {
                           std::vector<T>&, std::vector<T>&) {} // N/A for this routine
 
   // Describes how to run the CLBlast routine
-  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
     #ifdef OPENCL_API
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = Amax<T>(args.n,
                             buffers.scalar(), args.imax_offset,
                             buffers.x_vec(), args.x_offset, args.x_inc,
                             &queue_plain, &event);
-      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); clReleaseEvent(event); }
+      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); }
     #elif CUDA_API
       auto status = Amax<T>(args.n,
                             buffers.scalar(), args.imax_offset,
@@ -89,9 +88,8 @@ class TestXamax {
 
   // Describes how to run the clBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CLBLAS
-    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = clblasXamax<T>(args.n,
                                    buffers.scalar, args.imax_offset,
                                    buffers.x_vec, args.x_offset, args.x_inc,
@@ -103,7 +101,7 @@ class TestXamax {
 
   // Describes how to run the CPU BLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CBLAS
-    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &) {
+    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &, cl_event &event) {
       cblasXamax(args.n,
                  buffers_host.scalar, args.imax_offset,
                  buffers_host.x_vec, args.x_offset, args.x_inc);
@@ -113,7 +111,7 @@ class TestXamax {
 
   // Describes how to run the cuBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CUBLAS
-    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &) {
+    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &, cl_event &event) {
       auto status = cublasXamax(reinterpret_cast<cublasHandle_t>(args.cublas_handle), args.n,
                                 buffers.scalar, args.imax_offset,
                                 buffers.x_vec, args.x_offset, args.x_inc);
