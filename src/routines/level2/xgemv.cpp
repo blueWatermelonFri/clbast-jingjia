@@ -117,7 +117,7 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
         kernel_name = "XgemvColFast";
     }
     else {
-        kernel_name = "XgemvCol"; // TODO: profiling non fast version
+        kernel_name = "XgemvCol";
     }
 
     // Choose size
