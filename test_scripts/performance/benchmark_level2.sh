@@ -4,7 +4,8 @@
 export LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu/mwv207-fixed:$LD_LIBRARY_PATH
 
 # File Locations
-BIN="../build/"
+SCRIPT_DIR=$(dirname "$0")
+BUILD="$SCRIPT_DIR/../../build/"
 EXE="clblast_client"
 
 # Input sizes
@@ -26,7 +27,7 @@ for((i=$BEGIN;i<=$END;i*=$STEP));
 do 
     for((j=$BEGIN;j<=$END;j*=$STEP));
     do 
-        "$BIN/$EXE"_xgemv -m $i -n $j -lda $j $FLAGS
+        "$BUILD/$EXE"_xgemv -m $i -n $j -lda $j $FLAGS
         echo "--------------------------------------------------------------------------------------------------------------------------"
     done
 done
@@ -37,7 +38,7 @@ do
     for((j=$BEGIN;j<=$END;j*=$STEP));
     do 
         ((k=(i < j ? i : j)/3))
-        "$BIN/$EXE"_xgbmv -m $i -n $j -lda $i -ku $k -kl $k $FLAGS
+        "$BUILD/$EXE"_xgbmv -m $i -n $j -lda $i -ku $k -kl $k $FLAGS
         echo "--------------------------------------------------------------------------------------------------------------------------"
     done
 done
@@ -45,6 +46,6 @@ done
 echo "Benchmarking XTRMV"
 for((j=$BEGIN;j<=$END;j*=$STEP));
 do 
-	"$BIN/$EXE"_xtrmv -n $j $FLAGS
+	"$BUILD/$EXE"_xtrmv -n $j $FLAGS
     echo "--------------------------------------------------------------------------------------------------------------------------"
 done
