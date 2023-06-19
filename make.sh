@@ -26,4 +26,4 @@ else
     cd $BUILD_DIR
 fi
 
-make -j2
+make -j4
