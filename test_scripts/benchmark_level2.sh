@@ -13,10 +13,9 @@ BEGIN=64
 END=16384
 
 # FLAGS
-LAYOUT=101
-PRECISION=32
+LAYOUT=101      # 101 (row-major) 102 (col-major)
+PRECISION=32    # 16 (float16) / 32 (float32) / 3232 (float32 complex)
 
-# 101 (row-major) 102 (col-major)
 FLAGS="-layout 101 -q -runs 10 -warm_up -cl_event_timer -precision 32"
 
 echo "Running with flags: \"$FLAGS\""
