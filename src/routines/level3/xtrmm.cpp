@@ -165,7 +165,8 @@ void XtrmmJm<float2>::DoTrmm(
       ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
        (triangle == Triangle::kLower && layout == Layout::kRowMajor));
   // bool is_upper = (triangle == Triangle::kUpper);
-  auto kernel_name = (is_upper) ? "TriaUpperToSquared" : "TriaLowerToSquared";
+  // auto kernel_name = (is_upper) ? "TriaUpperToSquared" : "TriaLowerToSquared";
+  auto kernel_name = (is_upper) ? "TriaUpperToSquaredV2" : "TriaLowerToSquaredV2";
 
   // Determines whether or not the triangular matrix is unit-diagonal
   auto unit_diagonal = (diagonal == Diagonal::kUnit) ? true : false;
@@ -363,11 +364,7 @@ void Xtrmm<float2>::DoTrmm(const Layout layout, const Side side,
     if (!is_upper) {
       option_str += std::string("-D_LOWER ");
     }
-    option_str += std::string("-DROUTINE_TRMM ");
-    // option_str += std::string("-DPAD_WPTX 2 ");
-    // option_str += std::string("-DPAD_DIMX 16 ");
-    // option_str += std::string("-DPAD_WPTY 1 ");
-    // option_str += std::string("-DPAD_DIMY 8 ");
+    option_str += std::string("-DROUTINE_TRMM_V2 ");
     setenv(clBlast_build_option.c_str(), option_str.c_str(), 1);
 
     //"Copy", "Pad", "Transpose", "Padtranspose", "Xgemm", "XgemmDirect",
@@ -377,9 +374,9 @@ void Xtrmm<float2>::DoTrmm(const Layout layout, const Side side,
         queue_, Routine::event_, std::string(""), {}, PrecisionValue<float2>(),
         {},
         {
-#include "../../kernels/level3/level3.opencl"
-////////////////////////////////////////////
-#include "../../kernels/level3/convert_triangular.opencl"
+// #include "../../kernels/level3/level3.opencl"
+// ////////////////////////////////////////////
+#include "../../kernels/level3/convert_triangular_v2.opencl"
             , // separated in multiple parts to prevent C1091 in MSVC 2013
 
             ICTRMMKernel::GetKernel<true, Transpose::kNo>().GetCLSource(),
@@ -524,7 +521,7 @@ void Xtrmm<T>::DoTrmm(const Layout layout, const Side side,
                       const size_t b_ld) {
   utility::RuntimeContract rtc;
   // if prev code covers all cases, then...
-  rtc.Error("this part of code is supposed to be unreachable.");
+  // rtc.Error("this part of code is supposed to be unreachable.");
 
   // switch to default implementation.
   DoTrmmDefault(layout, side, triangle, a_transpose, diagonal, m, n, alpha,
