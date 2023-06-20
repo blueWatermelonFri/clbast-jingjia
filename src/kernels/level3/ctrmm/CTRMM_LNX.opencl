@@ -1,9 +1,5 @@
 #pragma once
 
-
-
-#pragma once 
-
 #define CTRMM_LNX_LThreadX 16
 #define CTRMM_LNX_LThreadY 16
 
@@ -14,17 +10,17 @@
 #define KER_NORMAL "KernelCTRMM_LNX_UnpackedUnaligned"
 
 static const char *CTRMM_LNX_Source = R"(
-#define CGEMM_NT_LThreadX 16
-#define CGEMM_NT_LThreadY 16
+#define CTRMM_LNX_LThreadX 16
+#define CTRMM_LNX_LThreadY 16
 
-#define CGEMM_NT_LBSizeDX 64
-#define CGEMM_NT_LBSizeDY 64
-#define CGEMM_NT_LBSizeDK 16
+#define CTRMM_LNX_LBSizeDX 64
+#define CTRMM_LNX_LBSizeDY 64
+#define CTRMM_LNX_LBSizeDK 16
 
 #if !defined(HOST_ENV)
 
-#define LThreadX (CGEMM_NT_LThreadX)
-#define LThreadY (CGEMM_NT_LThreadY)
+#define LThreadX (CTRMM_LNX_LThreadX)
+#define LThreadY (CTRMM_LNX_LThreadY)
 #define LKBatch (16)
 #define LMNPart (2)
 #define LVecExt (sizeof(float4) / sizeof(float2))
@@ -58,542 +54,623 @@ static const char *CTRMM_LNX_Source = R"(
 #define V4Offset(m) ((m) / 2)
 
 __kernel void KernelCTRMM_LNX_PackedAligned(
-	///////////////////////////////////
-	const int m, const int n, const int k,
-	////////////////////////////////////////
-	__global const float4 *mat_a, __global const float4 *mat_b, __global const float4 *mat_c,
-	////////////////////////////////////////
-	const int lda, const int ldb, const int ldc,
-	///////////////////////////////////////////////
-	const float alpha_re, const float alpha_im,
-	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
-	////////////////////////////////////
-	const int im_sign_a, const int im_sign_b, const int diag_phase)
-{
-	//return;
-	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+    ///////////////////////////////////
+    const int m, const int n, const int k,
+    ////////////////////////////////////////
+    __global const float4 *mat_a, __global const float4 *mat_b,
+    __global const float4 *mat_c,
+    ////////////////////////////////////////
+    const int lda, const int ldb, const int ldc,
+    ///////////////////////////////////////////////
+    const float alpha_re, const float alpha_im,
+    /////////////////////////////////////
+    const int cmem_phase, const int alpha_phase, const int beta_phase,
+    const int compute_phase,
+    ////////////////////////////////////
+    const int im_sign_a, const int im_sign_b) {
+  // return;
+  const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy
 #define ConjAdjustB ConjAdjust.zwzw
 
-	// packed thread id
-	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
+  // packed thread id
+  const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1),
+                                  get_local_id(0), get_local_id(1)));
 #define TIDGx ThreadID.x
 #define TIDGy ThreadID.y
 #define TIDLx ThreadID.z
 #define TIDLy ThreadID.w
 
-	const uint LocalLinearID = TIDLx + TIDLy * 16;
+  const uint LocalLinearID = TIDLx + TIDLy * 16;
 
-	// printf("linear id = %u\n", LocalLinearID);
+  // printf("linear id = %u\n", LocalLinearID);
 
-	const uint4 ThreadRemap = (uint4)(LocalLinearID % 8, LocalLinearID / 8, LocalLinearID % 8, LocalLinearID / 8);
+  const uint4 ThreadRemap = (uint4)(LocalLinearID % 8, LocalLinearID / 8,
+                                    LocalLinearID % 8, LocalLinearID / 8);
 #define TIDMBLx ThreadRemap.x
 #define TIDMBLy ThreadRemap.y
 #define TIDMALx ThreadRemap.z
 #define TIDMALy ThreadRemap.w
 
-	// packed group id
-	const uint4 GroupID = ((uint4)(get_group_id(0), get_group_id(1), 0, 0));
+  // packed group id
+  const uint4 GroupID = ((uint4)(get_group_id(0), get_group_id(1), 0, 0));
 #define GPIDGx GroupID.x
 #define GPIDGy GroupID.y
 
-	__local float4 loc_ma[LMNPart][LKBatch][LPartWidthA];
-	__local float4 loc_mb[LMNPart][LKBatch][LPartWidthB];
+  __local float4 loc_ma[LMNPart][LKBatch][LPartWidthA];
+  __local float4 loc_mb[LMNPart][LKBatch][LPartWidthB];
 
-	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
+  const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
-	// packed alpha and beta
-	const float4 reg_factor = (float4)(alpha_re, alpha_im, 0, 0);
-	const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, 0, 0);
+  // packed alpha and beta
+  const float4 reg_factor = (float4)(alpha_re, alpha_im, 0, 0);
+  const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, 0, 0);
 
-	// packed loop index.
-	int4 lid = (int4)(0, 0, 0, 0);
+  // packed loop index.
+  int4 lid = (int4)(0, 0, 0, 0);
 #define IdxGm lid.y
 #define IdxGn lid.z
 #define IdxGk lid.w
 #define IdxRk lid.x
 
-	// IdxGm = GPIDGx * CGEMM_NT_LBSizeDX;
-	IdxGn = GPIDGy * CGEMM_NT_LBSizeDY;
-	// reverse iteration from the last block
-	const int block_m = (m + CGEMM_NT_LBSizeDX - 1) / CGEMM_NT_LBSizeDX;  // start from the last block
-	for (int bmi = block_m - 1; bmi >= 0; bmi--) {
-		IdxGm = bmi * CGEMM_NT_LBSizeDX;
-		__private float4 reg_c[LMNPart][LMNPart][LVecExt * LVecExt * sizeof(float2) / sizeof(float4)];
-		// global offset index by float4, 2 complex per ThreadX, 2 complex per
-		reg_c[0][0][0] = (float4)(0, 0, 0, 0);
-		reg_c[0][1][0] = (float4)(0, 0, 0, 0);
-		reg_c[1][0][0] = (float4)(0, 0, 0, 0);
-		reg_c[1][1][0] = (float4)(0, 0, 0, 0);
-		// * right partition
-		reg_c[0][0][1] = (float4)(0, 0, 0, 0);
-		reg_c[0][1][1] = (float4)(0, 0, 0, 0);
-		reg_c[1][0][1] = (float4)(0, 0, 0, 0);
-		reg_c[1][1][1] = (float4)(0, 0, 0, 0);
+  // IdxGm = GPIDGx * CTRMM_LNX_LBSizeDX;
+  IdxGn = GPIDGy * CTRMM_LNX_LBSizeDY;
+  // reverse iteration from the last block
+  const int block_m = (m + CTRMM_LNX_LBSizeDX - 1) /
+                      CTRMM_LNX_LBSizeDX; // start from the last block
+#ifdef _LOWER
+  for (int bmi = block_m - 1; bmi >= 0; bmi--) {
+#else
+  for (int bmi = 0; bmi < block_m; bmi++) {
+#endif
+    IdxGm = bmi * CTRMM_LNX_LBSizeDX;
+    __private float4 reg_c[LMNPart][LMNPart]
+                          [LVecExt * LVecExt * sizeof(float2) / sizeof(float4)];
+    // global offset index by float4, 2 complex per ThreadX, 2 complex per
+    reg_c[0][0][0] = (float4)(0, 0, 0, 0);
+    reg_c[0][1][0] = (float4)(0, 0, 0, 0);
+    reg_c[1][0][0] = (float4)(0, 0, 0, 0);
+    reg_c[1][1][0] = (float4)(0, 0, 0, 0);
+    // * right partition
+    reg_c[0][0][1] = (float4)(0, 0, 0, 0);
+    reg_c[0][1][1] = (float4)(0, 0, 0, 0);
+    reg_c[1][0][1] = (float4)(0, 0, 0, 0);
+    reg_c[1][1][1] = (float4)(0, 0, 0, 0);
 
-		// barrier(CLK_LOCAL_MEM_FENCE);
-		if (compute_phase) {
-			// loop by Row in colum submatrix.
+    // barrier(CLK_LOCAL_MEM_FENCE);
+    if (compute_phase) {
+      // loop by Row in colum submatrix.
 
-			// Loop By K=M part
-			const int kmax = min(IdxGm + CGEMM_NT_LBSizeDX, m);
-			for (IdxGk = 0; IdxGk < kmax; IdxGk += LKBatch) {
-				// global to local
-				{
-					__private float4 reg_ma[LMNPart];
-					__private float4 reg_mb[LMNPart];
-					// load_N submatrix A (TIDX to contiguous dimension) (M)
-					int glbma_offset = V4Offset(IdxGm + IdxGk * lda);
-					int locma_offset = V4Offset(TIDLx * 2 + TIDLy * lda);  // one float4 for each thread
-					// load_N submatrix B (TIDX to contiguous dimension) (N)
-					int glbmb_offset = V4Offset(IdxGk + IdxGn * ldb);
-					int locmb_offset = V4Offset(TIDMBLx * 2 + TIDMBLy * ldb);
+      // Loop By K=M part
+#ifdef _LOWER
+      IdxGk = 0;
+      const int kmax = min(IdxGm + CTRMM_LNX_LBSizeDX, k);
+#else
+      IdxGk = IdxGm;
+      const int kmax = k;
+#endif
+      for (; IdxGk < kmax; IdxGk += LKBatch) {
+        // global to local
+        {
+          __private float4 reg_ma[LMNPart];
+          __private float4 reg_mb[LMNPart];
+          // load_N submatrix A (TIDX to contiguous dimension) (M)
+          int glbma_offset = V4Offset(IdxGm + IdxGk * lda);
+          int locma_offset =
+              V4Offset(TIDLx * 2 + TIDLy * lda); // one float4 for each thread
 
-					reg_ma[0] = mat_a[glbma_offset + locma_offset + V4Offset(0)];
-					reg_ma[1] = mat_a[glbma_offset + locma_offset + V4Offset(32)];
-					// clear diag
-					{
-						const int myGmStart = IdxGm + TIDLx * 2;
-						const int myGkStart = IdxGk + TIDLy;
-						const int4 row_ma = myGmStart + (int4)(0, 1, 32, 33);
-						const int4 col_ma = myGkStart;
-						const int4 diag_ma = (row_ma <= col_ma);
-						if (diag_phase) {
-							reg_ma[0].xy = diag_ma.x ? (float2)(1, 0) : reg_ma[0].xy;
-							reg_ma[0].zw = diag_ma.y ? (float2)(1, 0) : reg_ma[0].zw;
-							reg_ma[1].xy = diag_ma.z ? (float2)(1, 0) : reg_ma[1].xy;
-							reg_ma[1].zw = diag_ma.w ? (float2)(1, 0) : reg_ma[1].zw;
-						}
-						const int4 triangle_ma = (row_ma >= col_ma);  // effective elements of A
-						reg_ma[0].xy = triangle_ma.x ? reg_ma[0].xy : (float2)(0, 0);
-						reg_ma[0].zw = triangle_ma.y ? reg_ma[0].zw : (float2)(0, 0);
-						reg_ma[1].xy = triangle_ma.z ? reg_ma[1].xy : (float2)(0, 0);
-						reg_ma[1].zw = triangle_ma.w ? reg_ma[1].zw : (float2)(0, 0);
-					}
-					reg_mb[0] = mat_b[glbmb_offset + locmb_offset + V4Offset(0 * ldb)];
-					reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32 * ldb)];
+          // load_T submatrix B (TIDX to contiguous dimension) (N)
+          // int glbmb_offset = V4Offset(IdxGk * ldb + IdxGn);
+          // int locmb_offset = V4Offset(TIDLx * 2 + TIDLy * ldb);  // one
+          // float4 for each thread
 
-					// handle conjugate operation
-					reg_ma[0] = reg_ma[0] * ConjAdjustA;
-					reg_ma[1] = reg_ma[1] * ConjAdjustA;
-					reg_mb[0] = reg_mb[0] * ConjAdjustB;
-					reg_mb[1] = reg_mb[1] * ConjAdjustB;
-					// commit to local
-					loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
-					loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
-					// transpose to local B
-					float2 *dst_lb0 = (float2 *)(&loc_mb[0][0][0]);
-					dst_lb0[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[0].xy;
-					dst_lb0[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[0].zw;
+          // load_N submatrix B (TIDX to contiguous dimension) (N)
+          int glbmb_offset = V4Offset(IdxGk + IdxGn * ldb);
+          int locmb_offset = V4Offset(TIDMBLx * 2 + TIDMBLy * ldb);
 
-					float2 *dst_lb1 = (float2 *)(&loc_mb[1][0][0]);
-					dst_lb1[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[1].xy;
-					dst_lb1[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[1].zw;
-				}
-				barrier(CLK_LOCAL_MEM_FENCE);
-				// return;
+          reg_ma[0] = mat_a[glbma_offset + locma_offset + V4Offset(0)];
+          reg_ma[1] = mat_a[glbma_offset + locma_offset + V4Offset(32)];
 
-				// outer product summation
-				for (IdxRk = 0; IdxRk < LKBatch; IdxRk++) {
-					__private float4 reg_sa[LMNPart];
-					__private float4 reg_na[LMNPart];
-					__private float4 reg_sb[LMNPart];
+          // reg_mb[0] = mat_b[glbmb_offset + locmb_offset + V4Offset(0)];
+          // reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32)];
+          reg_mb[0] = mat_b[glbmb_offset + locmb_offset + V4Offset(0 * ldb)];
+          reg_mb[1] = mat_b[glbmb_offset + locmb_offset + V4Offset(32 * ldb)];
 
-					// local to register
-					reg_sa[0] = loc_ma[0][IdxRk][TIDLx];
-					reg_sa[1] = loc_ma[1][IdxRk][TIDLx];
+          reg_ma[0] = reg_ma[0] * ConjAdjustA;
+          reg_ma[1] = reg_ma[1] * ConjAdjustA;
+          reg_mb[0] = reg_mb[0] * ConjAdjustB;
+          reg_mb[1] = reg_mb[1] * ConjAdjustB;
+          // commit to local
+          loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
+          loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
 
-					reg_sb[0] = loc_mb[0][IdxRk][TIDLy];
-					reg_sb[1] = loc_mb[1][IdxRk][TIDLy];
+          // transpose to local B
+          // loc_mb[0][TIDLy][TIDLx] = reg_mb[0];
+          // loc_mb[1][TIDLy][TIDLx] = reg_mb[1];
+          float2 *dst_lb0 = (float2 *)(&loc_mb[0][0][0]);
+          dst_lb0[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[0].xy;
+          dst_lb0[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[0].zw;
 
-					// prepare signed adjusted Im part for vectorized complex
-					// multiplication.
-					reg_na[0] = AiAiBiBi(reg_sa[0]) * SignAdjust;
-					reg_na[1] = AiAiBiBi(reg_sa[1]) * SignAdjust;
+          float2 *dst_lb1 = (float2 *)(&loc_mb[1][0][0]);
+          dst_lb1[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[1].xy;
+          dst_lb1[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[1].zw;
 
-					// vectorized outer product of packed complex number
-					// C00 := A0 @ B0
-					reg_c[0][0][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[0]);
-					reg_c[0][0][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[0]);
-					reg_c[0][0][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[0]);
-					reg_c[0][0][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[0]);
-					// C01 := A0 @ B1
-					reg_c[0][1][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[1]);
-					reg_c[0][1][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[1]);
-					reg_c[0][1][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[1]);
-					reg_c[0][1][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[1]);
-					// C10 := A1 @ B0
-					reg_c[1][0][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[0]);
-					reg_c[1][0][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[0]);
-					reg_c[1][0][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[0]);
-					reg_c[1][0][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[0]);
-					// C11 := A1 @ B1
-					reg_c[1][1][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[1]);
-					reg_c[1][1][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[1]);
-					reg_c[1][1][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[1]);
-					reg_c[1][1][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[1]);
+          //				loc_mb[0][TIDLy][TIDLx] = reg_mb[0];
+          //				loc_mb[1][TIDLy][TIDLx] = reg_mb[1];
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+        // return;
 
-				}  // end loop Rk
-			}	   // end Loop GK
-		}
-		// WRITE BACK
-		{
-			// column offset by ldc
-			const int4 glbmc_offset = (int4)(V4Offset(0),					  // part 00
-											 V4Offset(0 + 16 * 2 * ldc),	  // part 01
-											 V4Offset(16 * 2 + 0),			  // part 10
-											 V4Offset(16 * 2 + 16 * 2 * ldc)  // part 11
-			);
+        // outer product summation
+        for (IdxRk = 0; IdxRk < LKBatch; IdxRk++) {
+          __private float4 reg_sa[LMNPart];
+          __private float4 reg_na[LMNPart];
+          __private float4 reg_sb[LMNPart];
 
-			const int4 submc_offset_l = glbmc_offset + V4Offset(IdxGm + IdxGn * ldc) + V4Offset(TIDLx * 2 + TIDLy * 2 * ldc);
-			const int4 submc_offset_r = submc_offset_l + V4Offset(ldc);
-			// alpha phase
-			if (alpha_phase) {
-				reg_c[0][0][0] = reg_factor.xyxy * reg_c[0][0][0].xxzz + reg_nfactor.xyxy * reg_c[0][0][0].yyww;
-				reg_c[0][1][0] = reg_factor.xyxy * reg_c[0][1][0].xxzz + reg_nfactor.xyxy * reg_c[0][1][0].yyww;
-				reg_c[1][0][0] = reg_factor.xyxy * reg_c[1][0][0].xxzz + reg_nfactor.xyxy * reg_c[1][0][0].yyww;
-				reg_c[1][1][0] = reg_factor.xyxy * reg_c[1][1][0].xxzz + reg_nfactor.xyxy * reg_c[1][1][0].yyww;
-				reg_c[0][0][1] = reg_factor.xyxy * reg_c[0][0][1].xxzz + reg_nfactor.xyxy * reg_c[0][0][1].yyww;
-				reg_c[0][1][1] = reg_factor.xyxy * reg_c[0][1][1].xxzz + reg_nfactor.xyxy * reg_c[0][1][1].yyww;
-				reg_c[1][0][1] = reg_factor.xyxy * reg_c[1][0][1].xxzz + reg_nfactor.xyxy * reg_c[1][0][1].yyww;
-				reg_c[1][1][1] = reg_factor.xyxy * reg_c[1][1][1].xxzz + reg_nfactor.xyxy * reg_c[1][1][1].yyww;
-			}
-			// global write back
-			// add [global submatrix offset] and [local submatrix offset]
-			mat_c[submc_offset_l.x] = reg_c[0][0][0];
-			mat_c[submc_offset_l.y] = reg_c[0][1][0];
-			mat_c[submc_offset_l.z] = reg_c[1][0][0];
-			mat_c[submc_offset_l.w] = reg_c[1][1][0];
-			// * right partition
-			mat_c[submc_offset_r.x] = reg_c[0][0][1];
-			mat_c[submc_offset_r.y] = reg_c[0][1][1];
-			mat_c[submc_offset_r.z] = reg_c[1][0][1];
-			mat_c[submc_offset_r.w] = reg_c[1][1][1];
-		}
-		barrier(CLK_LOCAL_MEM_FENCE);
-	}
-	barrier(CLK_LOCAL_MEM_FENCE);
+          // local to register
+          reg_sa[0] = loc_ma[0][IdxRk][TIDLx];
+          reg_sa[1] = loc_ma[1][IdxRk][TIDLx];
+
+          reg_sb[0] = loc_mb[0][IdxRk][TIDLy];
+          reg_sb[1] = loc_mb[1][IdxRk][TIDLy];
+
+          // prepare signed adjusted Im part for vectorized complex
+          // multiplication.
+          reg_na[0] = AiAiBiBi(reg_sa[0]) * SignAdjust;
+          reg_na[1] = AiAiBiBi(reg_sa[1]) * SignAdjust;
+
+          // vectorized outer product of packed complex number
+          // C00 := A0 @ B0
+          reg_c[0][0][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[0]);
+          reg_c[0][0][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[0]);
+          reg_c[0][0][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[0]);
+          reg_c[0][0][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[0]);
+          // C01 := A0 @ B1
+          reg_c[0][1][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[1]);
+          reg_c[0][1][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[1]);
+          reg_c[0][1][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[1]);
+          reg_c[0][1][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[1]);
+          // C10 := A1 @ B0
+          reg_c[1][0][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[0]);
+          reg_c[1][0][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[0]);
+          reg_c[1][0][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[0]);
+          reg_c[1][0][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[0]);
+          // C11 := A1 @ B1
+          reg_c[1][1][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[1]);
+          reg_c[1][1][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[1]);
+          reg_c[1][1][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[1]);
+          reg_c[1][1][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[1]);
+
+        } // end loop Rk
+      }   // end Loop GK
+    }
+    // WRITE BACK
+    {
+      // column offset by ldc
+      const int4 glbmc_offset =
+          (int4)(V4Offset(0),                    // part 00
+                 V4Offset(0 + 16 * 2 * ldc),     // part 01
+                 V4Offset(16 * 2 + 0),           // part 10
+                 V4Offset(16 * 2 + 16 * 2 * ldc) // part 11
+          );
+
+      const int4 submc_offset_l = glbmc_offset + V4Offset(IdxGm + IdxGn * ldc) +
+                                  V4Offset(TIDLx * 2 + TIDLy * 2 * ldc);
+      const int4 submc_offset_r = submc_offset_l + V4Offset(ldc);
+      // alpha phase
+      if (alpha_phase) {
+        reg_c[0][0][0] = reg_factor.xyxy * reg_c[0][0][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][0][0].yyww;
+        reg_c[0][1][0] = reg_factor.xyxy * reg_c[0][1][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][1][0].yyww;
+        reg_c[1][0][0] = reg_factor.xyxy * reg_c[1][0][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][0][0].yyww;
+        reg_c[1][1][0] = reg_factor.xyxy * reg_c[1][1][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][1][0].yyww;
+        reg_c[0][0][1] = reg_factor.xyxy * reg_c[0][0][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][0][1].yyww;
+        reg_c[0][1][1] = reg_factor.xyxy * reg_c[0][1][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][1][1].yyww;
+        reg_c[1][0][1] = reg_factor.xyxy * reg_c[1][0][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][0][1].yyww;
+        reg_c[1][1][1] = reg_factor.xyxy * reg_c[1][1][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][1][1].yyww;
+      }
+      // global write back
+      // add [global submatrix offset] and [local submatrix offset]
+      mat_c[submc_offset_l.x] = reg_c[0][0][0];
+      mat_c[submc_offset_l.y] = reg_c[0][1][0];
+      mat_c[submc_offset_l.z] = reg_c[1][0][0];
+      mat_c[submc_offset_l.w] = reg_c[1][1][0];
+      // * right partition
+      mat_c[submc_offset_r.x] = reg_c[0][0][1];
+      mat_c[submc_offset_r.y] = reg_c[0][1][1];
+      mat_c[submc_offset_r.z] = reg_c[1][0][1];
+      mat_c[submc_offset_r.w] = reg_c[1][1][1];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+  }
+  barrier(CLK_LOCAL_MEM_FENCE);
 }
 
 __kernel void KernelCTRMM_LNX_UnpackedUnaligned(
-	///////////////////////////////////
-	const int m, const int n, const int k,
-	////////////////////////////////////////
-	__global const float2 *mat_a, __global const float2 *mat_b, __global float2 *mat_c,
-	////////////////////////////////////////
-	const int lda, const int ldb, const int ldc,
-	///////////////////////////////////////////////
-	const float alpha_re, const float alpha_im,
-	/////////////////////////////////////
-	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
-	////////////////////////////////////
-	const int im_sign_a, const int im_sign_b, const int diag_phase)
-{
-	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
+    ///////////////////////////////////
+    const int m, const int n, const int k,
+    ////////////////////////////////////////
+    __global const float2 *mat_a, __global const float2 *mat_b,
+    __global float2 *mat_c,
+    ////////////////////////////////////////
+    const int lda, const int ldb, const int ldc,
+    ///////////////////////////////////////////////
+    const float alpha_re, const float alpha_im,
+    /////////////////////////////////////
+    const int cmem_phase, const int alpha_phase, const int beta_phase,
+    const int compute_phase,
+    ////////////////////////////////////
+    const int im_sign_a, const int im_sign_b) {
+  const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy
 #define ConjAdjustB ConjAdjust.zwzw
 
-	// if (skip) return;
-	//  packed thread id
-	const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1), get_local_id(0), get_local_id(1)));
+  // if (skip) return;
+  //  packed thread id
+  const uint4 ThreadID = ((uint4)(get_global_id(0), get_global_id(1),
+                                  get_local_id(0), get_local_id(1)));
 #define TIDGx ThreadID.x
 #define TIDGy ThreadID.y
 #define TIDLx ThreadID.z
 #define TIDLy ThreadID.w
 
-	const uint LocalLinearID = TIDLx + TIDLy * 16;
+  const uint LocalLinearID = TIDLx + TIDLy * 16;
 
-	const uint4 ThreadRemap = (uint4)(LocalLinearID % 8, LocalLinearID / 8, LocalLinearID % 8, LocalLinearID / 8);
+  const uint4 ThreadRemap = (uint4)(LocalLinearID % 8, LocalLinearID / 8,
+                                    LocalLinearID % 8, LocalLinearID / 8);
 #define TIDMBLx ThreadRemap.x
 #define TIDMBLy ThreadRemap.y
 #define TIDMALx ThreadRemap.z
 #define TIDMALy ThreadRemap.w
 
-	// packed group id
-	const uint4 GroupID = ((uint4)(get_group_id(0), get_group_id(1), 0, 0));
+  // packed group id
+  const uint4 GroupID = ((uint4)(get_group_id(0), get_group_id(1), 0, 0));
 #define GPIDGx GroupID.x
 #define GPIDGy GroupID.y
 
-	__local float4 loc_ma[LMNPart][LKBatch][LPartWidthA];
-	__local float4 loc_mb[LMNPart][LKBatch][LPartWidthB];
+  __local float4 loc_ma[LMNPart][LKBatch][LPartWidthA];
+  __local float4 loc_mb[LMNPart][LKBatch][LPartWidthB];
 
-	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
+  const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
-	// packed alpha and beta
-	const float4 reg_factor = (float4)(alpha_re, alpha_im, 0, 0);
-	const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, 0, 0);
+  // packed alpha and beta
+  const float4 reg_factor = (float4)(alpha_re, alpha_im, 0, 0);
+  const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, 0, 0);
 
-	// packed loop index.
-	int4 lid = (int4)(0, 0, 0, 0);
+  // packed loop index.
+  int4 lid = (int4)(0, 0, 0, 0);
 #define IdxGm lid.y
 #define IdxGn lid.z
 #define IdxGk lid.w
 #define IdxRk lid.x
 
-	// barrier(CLK_LOCAL_MEM_FENCE);
-	// IdxGm = GPIDGx * CGEMM_NT_LBSizeDX;
-	IdxGn = GPIDGy * CGEMM_NT_LBSizeDY;
-	const int block_m = (m + CGEMM_NT_LBSizeDX - 1) / CGEMM_NT_LBSizeDX;  // start from the last block
-	for (int bmi = block_m - 1; bmi >= 0; bmi--) {
-		IdxGm = bmi * CGEMM_NT_LBSizeDX;
+  // barrier(CLK_LOCAL_MEM_FENCE);
+  // IdxGm = GPIDGx * CTRMM_LNX_LBSizeDX;
+  IdxGn = GPIDGy * CTRMM_LNX_LBSizeDY;
+  const int block_m = (m + CTRMM_LNX_LBSizeDX - 1) /
+                      CTRMM_LNX_LBSizeDX; // start from the last block
+#ifdef _LOWER
+  for (int bmi = block_m - 1; bmi >= 0; bmi--) {
+#else
+  for (int bmi = 0; bmi < block_m; bmi++) {
+#endif
+    IdxGm = bmi * CTRMM_LNX_LBSizeDX;
 
-		__private float4 reg_c[LMNPart][LMNPart][LVecExt * LVecExt * sizeof(float2) / sizeof(float4)];
+    __private float4 reg_c[LMNPart][LMNPart]
+                          [LVecExt * LVecExt * sizeof(float2) / sizeof(float4)];
 
-		// load C to register
-		// global offset index by float4, 2 complex per ThreadX, 2 complex per
-		// ThreadY
-		// fetch submatrix C [4 parts]
-		reg_c[0][0][0] = (float4)(0, 0, 0, 0);
-		reg_c[0][1][0] = (float4)(0, 0, 0, 0);
-		reg_c[1][0][0] = (float4)(0, 0, 0, 0);
-		reg_c[1][1][0] = (float4)(0, 0, 0, 0);
-		// * right partition
-		reg_c[0][0][1] = (float4)(0, 0, 0, 0);
-		reg_c[0][1][1] = (float4)(0, 0, 0, 0);
-		reg_c[1][0][1] = (float4)(0, 0, 0, 0);
-		reg_c[1][1][1] = (float4)(0, 0, 0, 0);
+    // load C to register
+    // global offset index by float4, 2 complex per ThreadX, 2 complex per
+    // ThreadY
+    // fetch submatrix C [4 parts]
+    reg_c[0][0][0] = (float4)(0, 0, 0, 0);
+    reg_c[0][1][0] = (float4)(0, 0, 0, 0);
+    reg_c[1][0][0] = (float4)(0, 0, 0, 0);
+    reg_c[1][1][0] = (float4)(0, 0, 0, 0);
+    // * right partition
+    reg_c[0][0][1] = (float4)(0, 0, 0, 0);
+    reg_c[0][1][1] = (float4)(0, 0, 0, 0);
+    reg_c[1][0][1] = (float4)(0, 0, 0, 0);
+    reg_c[1][1][1] = (float4)(0, 0, 0, 0);
 
-		if (compute_phase) {
-			// Loop By K part
-			// Skip if Alpha = 0
-			for (IdxGk = 0; IdxGk < k; IdxGk += LKBatch) {
-				// global to local
-				{
-					__private float4 reg_ma[LMNPart];
-					__private float4 reg_mb[LMNPart];
-					// load_N submatrix A (TIDX to contiguous dimension) (M)
-					int glbma_offset = (IdxGm + IdxGk * lda);
-					int locma_offset = (TIDLx * 2 + TIDLy * lda);
-					// load_N submatrix B (TIDX to contiguous dimension) (N)
-					int glbmb_offset = (IdxGk + IdxGn * ldb);
-					int locmb_offset = (TIDMBLx * 2 + TIDMBLy * ldb);
+    if (compute_phase) {
+      // Loop By K part
+      // Skip if Alpha = 0
+#ifdef _LOWER
+      IdxGk = 0;
+      const int kmax = min(IdxGm + CTRMM_LNX_LBSizeDX, k);
+#else
+      IdxGk = IdxGm;
+      const int kmax = k;
+#endif
+      for (; IdxGk < kmax; IdxGk += LKBatch) {
+        // global to local
+        {
+          __private float4 reg_ma[LMNPart];
+          __private float4 reg_mb[LMNPart];
+          // load_N submatrix A (TIDX to contiguous dimension) (M)
+          int glbma_offset = (IdxGm + IdxGk * lda);
+          int locma_offset = (TIDLx * 2 + TIDLy * lda);
+          // load_N submatrix B (TIDX to contiguous dimension) (N)
+          int glbmb_offset = (IdxGk + IdxGn * ldb);
+          int locmb_offset = (TIDMBLx * 2 + TIDMBLy * ldb);
 
-					// clear data
-					reg_ma[0] = (float4)(0, 0, 0, 0);
-					reg_ma[1] = (float4)(0, 0, 0, 0);
-					reg_mb[0] = (float4)(0, 0, 0, 0);
-					reg_mb[1] = (float4)(0, 0, 0, 0);
+          // clear data
+          reg_ma[0] = (float4)(0, 0, 0, 0);
+          reg_ma[1] = (float4)(0, 0, 0, 0);
+          reg_mb[0] = (float4)(0, 0, 0, 0);
+          reg_mb[1] = (float4)(0, 0, 0, 0);
 
-					// conditional predicate
-					const int4 load_row = (int4)((IdxGm + TIDLx * 2 + 0),	// row ma0
-												 (IdxGm + TIDLx * 2 + 32),	// row ma1
-												 (IdxGk + TIDMBLx * 2),		// row mb0
-												 (IdxGk + TIDMBLx * 2)		// row mb1
-					);
+          // conditional predicate
+          const int4 load_row = (int4)((IdxGm + TIDLx * 2 + 0),  // row ma0
+                                       (IdxGm + TIDLx * 2 + 32), // row ma1
+                                       (IdxGk + TIDMBLx * 2),    // row mb0
+                                       (IdxGk + TIDMBLx * 2)     // row mb1
+          );
 
-					const int4 load_col = (int4)((IdxGk + TIDLy),		 // col ma0
-												 (IdxGk + TIDLy),		 // col ma1
-												 (IdxGn + TIDMBLy),		 // col mb0
-												 (IdxGn + TIDMBLy + 32)	 // col mb1
-					);
-					const int4 load_data = (load_row < (int4)(m, m, k, k)) & (load_col < (int4)(k, k, n, n));
-					// conditional loading
-					const int4 offset_vab = (int4)(0, 1, 0, 1);
-					const int4 index_a = load_row.xxyy + offset_vab;
-					const int4 index_b = load_row.zzww + offset_vab;
-					const int4 load_a_elem = index_a < (int4)(m);
-					const int4 load_b_elem = index_b < (int4)(k);
+          const int4 load_col = (int4)((IdxGk + TIDLy),       // col ma0
+                                       (IdxGk + TIDLy),       // col ma1
+                                       (IdxGn + TIDMBLy),     // col mb0
+                                       (IdxGn + TIDMBLy + 32) // col mb1
+          );
+          const int4 load_data =
+              (load_row < (int4)(m, m, k, k)) & (load_col < (int4)(k, k, n, n));
+          // conditional loading
+          const int4 offset_vab = (int4)(0, 1, 0, 1);
+          const int4 index_a = load_row.xxyy + offset_vab;
+          const int4 index_b = load_row.zzww + offset_vab;
+          const int4 load_a_elem = index_a < (int4)(m);
+          const int4 load_b_elem = index_b < (int4)(k);
 
-					const int submat_a_offset = glbma_offset + locma_offset;
-					if (load_data.x) {
-						if (load_a_elem.x) reg_ma[0].xy = mat_a[submat_a_offset + 0 + 32 * 0].xy;
-						if (load_a_elem.y) reg_ma[0].zw = mat_a[submat_a_offset + 1 + 32 * 0].xy;
-					}
-					if (load_data.y) {
-						if (load_a_elem.z) reg_ma[1].xy = mat_a[submat_a_offset + 0 + 32 * 1].xy;
-						if (load_a_elem.w) reg_ma[1].zw = mat_a[submat_a_offset + 1 + 32 * 1].xy;
-					}
+          const int submat_a_offset = glbma_offset + locma_offset;
+          if (load_data.x) {
+            if (load_a_elem.x)
+              reg_ma[0].xy = mat_a[submat_a_offset + 0 + 32 * 0].xy;
+            if (load_a_elem.y)
+              reg_ma[0].zw = mat_a[submat_a_offset + 1 + 32 * 0].xy;
+          }
+          if (load_data.y) {
+            if (load_a_elem.z)
+              reg_ma[1].xy = mat_a[submat_a_offset + 0 + 32 * 1].xy;
+            if (load_a_elem.w)
+              reg_ma[1].zw = mat_a[submat_a_offset + 1 + 32 * 1].xy;
+          }
 
-					const int submat_b_offset = glbmb_offset + locmb_offset;
-					if (load_data.z) {
-						if (load_b_elem.x) reg_mb[0].xy = mat_b[submat_b_offset + 0 + ldb * 0].xy;
-						if (load_b_elem.y) reg_mb[0].zw = mat_b[submat_b_offset + 1 + ldb * 0].xy;
-					}
-					if (load_data.w) {
-						if (load_b_elem.z) reg_mb[1].xy = mat_b[submat_b_offset + 0 + ldb * 32].xy;
-						if (load_b_elem.w) reg_mb[1].zw = mat_b[submat_b_offset + 1 + ldb * 32].xy;
-					}
-					barrier(CLK_LOCAL_MEM_FENCE);
+          const int submat_b_offset = glbmb_offset + locmb_offset;
+          if (load_data.z) {
+            if (load_b_elem.x)
+              reg_mb[0].xy = mat_b[submat_b_offset + 0 + ldb * 0].xy;
+            if (load_b_elem.y)
+              reg_mb[0].zw = mat_b[submat_b_offset + 1 + ldb * 0].xy;
+          }
+          if (load_data.w) {
+            if (load_b_elem.z)
+              reg_mb[1].xy = mat_b[submat_b_offset + 0 + ldb * 32].xy;
+            if (load_b_elem.w)
+              reg_mb[1].zw = mat_b[submat_b_offset + 1 + ldb * 32].xy;
+          }
+          barrier(CLK_LOCAL_MEM_FENCE);
 
-					// clear diag
-					{
-						const int myGmStart = IdxGm + TIDLx * 2;
-						const int myGkStart = IdxGk + TIDLy;
-						const int4 row_ma = myGmStart + (int4)(0, 1, 32, 33);
-						const int4 col_ma = myGkStart;
-						const int4 diag_ma = (row_ma <= col_ma);
-						if (diag_phase) {
-							reg_ma[0].xy = diag_ma.x ? (float2)(1, 0) : reg_ma[0].xy;
-							reg_ma[0].zw = diag_ma.y ? (float2)(1, 0) : reg_ma[0].zw;
-							reg_ma[1].xy = diag_ma.z ? (float2)(1, 0) : reg_ma[1].xy;
-							reg_ma[1].zw = diag_ma.w ? (float2)(1, 0) : reg_ma[1].zw;
-						}
-						const int4 triangle_ma = (row_ma >= col_ma);  // effective elements of A
-						reg_ma[0].xy = triangle_ma.x ? reg_ma[0].xy : (float2)(0, 0);
-						reg_ma[0].zw = triangle_ma.y ? reg_ma[0].zw : (float2)(0, 0);
-						reg_ma[1].xy = triangle_ma.z ? reg_ma[1].xy : (float2)(0, 0);
-						reg_ma[1].zw = triangle_ma.w ? reg_ma[1].zw : (float2)(0, 0);
-					}
+          reg_ma[0] = reg_ma[0] * ConjAdjustA;
+          reg_ma[1] = reg_ma[1] * ConjAdjustA;
+          reg_mb[0] = reg_mb[0] * ConjAdjustB;
+          reg_mb[1] = reg_mb[1] * ConjAdjustB;
 
-					// handle conjugate
-					reg_ma[0] = reg_ma[0] * ConjAdjustA;
-					reg_ma[1] = reg_ma[1] * ConjAdjustA;
-					reg_mb[0] = reg_mb[0] * ConjAdjustB;
-					reg_mb[1] = reg_mb[1] * ConjAdjustB;
+          // commit to local
+          loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
+          loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
+          // transpose to local B
+          float2 *dst_lb0 = (float2 *)(&loc_mb[0][0][0]);
+          dst_lb0[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[0].xy;
+          dst_lb0[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[0].zw;
 
-					// commit to local
-					loc_ma[0][TIDLy][TIDLx] = reg_ma[0];
-					loc_ma[1][TIDLy][TIDLx] = reg_ma[1];
-					// transpose to local B
-					float2 *dst_lb0 = (float2 *)(&loc_mb[0][0][0]);
-					dst_lb0[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[0].xy;
-					dst_lb0[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[0].zw;
+          float2 *dst_lb1 = (float2 *)(&loc_mb[1][0][0]);
+          dst_lb1[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[1].xy;
+          dst_lb1[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[1].zw;
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+        // return;
 
-					float2 *dst_lb1 = (float2 *)(&loc_mb[1][0][0]);
-					dst_lb1[TIDMBLx * 2 * 32 + 0 + TIDMBLy] = reg_mb[1].xy;
-					dst_lb1[TIDMBLx * 2 * 32 + 32 + TIDMBLy] = reg_mb[1].zw;
-				}
-				barrier(CLK_LOCAL_MEM_FENCE);
-				// return;
+        // outer product summation
+        for (IdxRk = 0; IdxRk < LKBatch; IdxRk++) {
+          __private float4 reg_sa[LMNPart];
+          __private float4 reg_na[LMNPart];
+          __private float4 reg_sb[LMNPart];
 
-				// outer product summation
-				for (IdxRk = 0; IdxRk < LKBatch; IdxRk++) {
-					__private float4 reg_sa[LMNPart];
-					__private float4 reg_na[LMNPart];
-					__private float4 reg_sb[LMNPart];
+          // local to register
+          reg_sa[0] = loc_ma[0][IdxRk][TIDLx];
+          reg_sa[1] = loc_ma[1][IdxRk][TIDLx];
+          reg_sb[0] = loc_mb[0][IdxRk][TIDLy];
+          reg_sb[1] = loc_mb[1][IdxRk][TIDLy];
 
-					// local to register
-					reg_sa[0] = loc_ma[0][IdxRk][TIDLx];
-					reg_sa[1] = loc_ma[1][IdxRk][TIDLx];
-					reg_sb[0] = loc_mb[0][IdxRk][TIDLy];
-					reg_sb[1] = loc_mb[1][IdxRk][TIDLy];
+          // prepare signed adjusted Im part for vectorized complex
+          // multiplication.
+          reg_na[0] = AiAiBiBi(reg_sa[0]) * SignAdjust;
+          reg_na[1] = AiAiBiBi(reg_sa[1]) * SignAdjust;
 
-					// prepare signed adjusted Im part for vectorized complex
-					// multiplication.
-					reg_na[0] = AiAiBiBi(reg_sa[0]) * SignAdjust;
-					reg_na[1] = AiAiBiBi(reg_sa[1]) * SignAdjust;
+          // vectorized outer product of packed complex number
+          // C00 := A0 @ B0
+          reg_c[0][0][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[0]);
+          reg_c[0][0][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[0]);
+          reg_c[0][0][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[0]);
+          reg_c[0][0][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[0]);
+          // C01 := A0 @ B1
+          reg_c[0][1][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[1]);
+          reg_c[0][1][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[1]);
+          reg_c[0][1][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[1]);
+          reg_c[0][1][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[1]);
+          // C10 := A1 @ B0
+          reg_c[1][0][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[0]);
+          reg_c[1][0][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[0]);
+          reg_c[1][0][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[0]);
+          reg_c[1][0][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[0]);
+          // C11 := A1 @ B1
+          reg_c[1][1][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[1]);
+          reg_c[1][1][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[1]);
+          reg_c[1][1][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[1]);
+          reg_c[1][1][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[1]);
 
-					// vectorized outer product of packed complex number
-					// C00 := A0 @ B0
-					reg_c[0][0][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[0]);
-					reg_c[0][0][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[0]);
-					reg_c[0][0][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[0]);
-					reg_c[0][0][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[0]);
-					// C01 := A0 @ B1
-					reg_c[0][1][0] += ArArBrBr(reg_sa[0]) * ArAiArAi(reg_sb[1]);
-					reg_c[0][1][0] += ArAiBrBi(reg_na[0]) * AiArAiAr(reg_sb[1]);
-					reg_c[0][1][1] += ArArBrBr(reg_sa[0]) * BrBiBrBi(reg_sb[1]);
-					reg_c[0][1][1] += ArAiBrBi(reg_na[0]) * BiBrBiBr(reg_sb[1]);
-					// C10 := A1 @ B0
-					reg_c[1][0][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[0]);
-					reg_c[1][0][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[0]);
-					reg_c[1][0][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[0]);
-					reg_c[1][0][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[0]);
-					// C11 := A1 @ B1
-					reg_c[1][1][0] += ArArBrBr(reg_sa[1]) * ArAiArAi(reg_sb[1]);
-					reg_c[1][1][0] += ArAiBrBi(reg_na[1]) * AiArAiAr(reg_sb[1]);
-					reg_c[1][1][1] += ArArBrBr(reg_sa[1]) * BrBiBrBi(reg_sb[1]);
-					reg_c[1][1][1] += ArAiBrBi(reg_na[1]) * BiBrBiBr(reg_sb[1]);
+        } // end loop Rk
+      }   // end Loop GK
+    }
 
-				}  // end loop Rk
-			}	   // end Loop GK
-		}
+    {
+      // column offset by ldc
+      // alpha phase
+      if (alpha_phase) {
+        reg_c[0][0][0] = reg_factor.xyxy * reg_c[0][0][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][0][0].yyww;
+        reg_c[0][1][0] = reg_factor.xyxy * reg_c[0][1][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][1][0].yyww;
+        reg_c[1][0][0] = reg_factor.xyxy * reg_c[1][0][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][0][0].yyww;
+        reg_c[1][1][0] = reg_factor.xyxy * reg_c[1][1][0].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][1][0].yyww;
+        reg_c[0][0][1] = reg_factor.xyxy * reg_c[0][0][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][0][1].yyww;
+        reg_c[0][1][1] = reg_factor.xyxy * reg_c[0][1][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[0][1][1].yyww;
+        reg_c[1][0][1] = reg_factor.xyxy * reg_c[1][0][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][0][1].yyww;
+        reg_c[1][1][1] = reg_factor.xyxy * reg_c[1][1][1].xxzz +
+                         reg_nfactor.xyxy * reg_c[1][1][1].yyww;
+      }
 
-		{
-			// column offset by ldc
-			// alpha phase
-			if (alpha_phase) {
-				reg_c[0][0][0] = reg_factor.xyxy * reg_c[0][0][0].xxzz + reg_nfactor.xyxy * reg_c[0][0][0].yyww;
-				reg_c[0][1][0] = reg_factor.xyxy * reg_c[0][1][0].xxzz + reg_nfactor.xyxy * reg_c[0][1][0].yyww;
-				reg_c[1][0][0] = reg_factor.xyxy * reg_c[1][0][0].xxzz + reg_nfactor.xyxy * reg_c[1][0][0].yyww;
-				reg_c[1][1][0] = reg_factor.xyxy * reg_c[1][1][0].xxzz + reg_nfactor.xyxy * reg_c[1][1][0].yyww;
-				reg_c[0][0][1] = reg_factor.xyxy * reg_c[0][0][1].xxzz + reg_nfactor.xyxy * reg_c[0][0][1].yyww;
-				reg_c[0][1][1] = reg_factor.xyxy * reg_c[0][1][1].xxzz + reg_nfactor.xyxy * reg_c[0][1][1].yyww;
-				reg_c[1][0][1] = reg_factor.xyxy * reg_c[1][0][1].xxzz + reg_nfactor.xyxy * reg_c[1][0][1].yyww;
-				reg_c[1][1][1] = reg_factor.xyxy * reg_c[1][1][1].xxzz + reg_nfactor.xyxy * reg_c[1][1][1].yyww;
-			}
+      const int4 glbmc_offset = (int4)((0),                    // part 00
+                                       (0 + 16 * 2 * ldc),     // part 01
+                                       (16 * 2 + 0),           // part 10
+                                       (16 * 2 + 16 * 2 * ldc) // part 11
+      );
+      const int4 submc_offset_l =
+          glbmc_offset + (IdxGm + IdxGn * ldc) + (TIDLx * 2 + TIDLy * 2 * ldc);
+      const int4 submc_offset_r = submc_offset_l + (ldc);
 
-			const int4 glbmc_offset = (int4)((0),					  // part 00
-											 (0 + 16 * 2 * ldc),	  // part 01
-											 (16 * 2 + 0),			  // part 10
-											 (16 * 2 + 16 * 2 * ldc)  // part 11
-			);
-			const int4 submc_offset_l = glbmc_offset + (IdxGm + IdxGn * ldc) + (TIDLx * 2 + TIDLy * 2 * ldc);
-			const int4 submc_offset_r = submc_offset_l + (ldc);
+      // conditonal loading
+      const int4 row_mc = (int4)(IdxGm) + (int4)(TIDLx * 2) +
+                          (int4)(0,      // c00
+                                 0,      // c01
+                                 16 * 2, // c10
+                                 16 * 2  // c11
+                          );
+      const int4 col_mc = (int4)(IdxGn) + (int4)(TIDLy * 2) +
+                          (int4)(0,      // c00
+                                 16 * 2, // c01
+                                 0,      // c10
+                                 16 * 2  // c11
+                          );
 
-			// conditonal loading
-			const int4 row_mc = (int4)(IdxGm) + (int4)(TIDLx * 2) +
-								(int4)(0,		// c00
-									   0,		// c01
-									   16 * 2,	// c10
-									   16 * 2	// c11
-								);
-			const int4 col_mc = (int4)(IdxGn) + (int4)(TIDLy * 2) +
-								(int4)(0,		// c00
-									   16 * 2,	// c01
-									   0,		// c10
-									   16 * 2	// c11
-								);
+      const int4 load_data_l =
+          (row_mc < (int4)(m)) && ((col_mc + (int4)(0)) < (int4)(n));
+      const int4 load_data_r =
+          (row_mc < (int4)(m)) && ((col_mc + (int4)(1)) < (int4)(n));
+      const int4 offset_c = (int4)(0, 1, 0, 1);
+      const int4 load_c_elem = (row_mc + offset_c) < m;
 
-			const int4 load_data_l = (row_mc < (int4)(m)) && ((col_mc + (int4)(0)) < (int4)(n));
-			const int4 load_data_r = (row_mc < (int4)(m)) && ((col_mc + (int4)(1)) < (int4)(n));
-			const int4 offset_c = (int4)(0, 1, 0, 1);
-			const int4 load_c_elem = (row_mc + offset_c) < m;
-
-			if (load_data_l.x) {
-				// reg_mc[0] = mat_c[submc_offset_l.x];				 // c00
-				if (load_c_elem.x) mat_c[submc_offset_l.x + offset_c.x] = reg_c[0][0][0].xy;
-				if (load_c_elem.y) mat_c[submc_offset_l.x + offset_c.y] = reg_c[0][0][0].zw;
-			}
-			if (load_data_l.y) {
-				// reg_mc[1] = mat_c[submc_offset_l.y];				 // c01
-				if (load_c_elem.x) mat_c[submc_offset_l.y + offset_c.x] = reg_c[0][1][0].xy;
-				if (load_c_elem.y) mat_c[submc_offset_l.y + offset_c.y] = reg_c[0][1][0].zw;
-			}
-			if (load_data_l.z) {
-				// reg_mc[2] = mat_c[submc_offset_l.z];				 // c10
-				if (load_c_elem.z) mat_c[submc_offset_l.z + offset_c.z] = reg_c[1][0][0].xy;
-				if (load_c_elem.w) mat_c[submc_offset_l.z + offset_c.w] = reg_c[1][0][0].zw;
-			}
-			if (load_data_l.w) {
-				// reg_mc[3] = mat_c[submc_offset_l.w];	 // c11
-				if (load_c_elem.z) mat_c[submc_offset_l.w + offset_c.z] = reg_c[1][1][0].xy;
-				if (load_c_elem.w) mat_c[submc_offset_l.w + offset_c.w] = reg_c[1][1][0].zw;
-			}
-			// * right partition
-			if (load_data_r.x) {
-				// reg_mc[0] = mat_c[submc_offset_l.x];				 // c00
-				if (load_c_elem.x) mat_c[submc_offset_r.x + offset_c.x] = reg_c[0][0][1].xy;
-				if (load_c_elem.y) mat_c[submc_offset_r.x + offset_c.y] = reg_c[0][0][1].zw;
-			}
-			if (load_data_r.y) {
-				// reg_mc[1] = mat_c[submc_offset_l.y];				 // c01
-				if (load_c_elem.x) mat_c[submc_offset_r.y + offset_c.x] = reg_c[0][1][1].xy;
-				if (load_c_elem.y) mat_c[submc_offset_r.y + offset_c.y] = reg_c[0][1][1].zw;
-			}
-			if (load_data_r.z) {
-				// reg_mc[2] = mat_c[submc_offset_l.z];				 // c10
-				if (load_c_elem.z) mat_c[submc_offset_r.z + offset_c.z] = reg_c[1][0][1].xy;
-				if (load_c_elem.w) mat_c[submc_offset_r.z + offset_c.w] = reg_c[1][0][1].zw;
-			}
-			if (load_data_r.w) {
-				// reg_mc[3] = mat_c[submc_offset_l.w];	 // c11
-				if (load_c_elem.z) mat_c[submc_offset_r.w + offset_c.z] = reg_c[1][1][1].xy;
-				if (load_c_elem.w) mat_c[submc_offset_r.w + offset_c.w] = reg_c[1][1][1].zw;
-			}
-			barrier(CLK_LOCAL_MEM_FENCE);
-		}
-		barrier(CLK_LOCAL_MEM_FENCE);
-	}
-	barrier(CLK_LOCAL_MEM_FENCE);
+      if (load_data_l.x) {
+        // reg_mc[0] = mat_c[submc_offset_l.x];				 // c00
+        if (load_c_elem.x)
+          mat_c[submc_offset_l.x + offset_c.x] = reg_c[0][0][0].xy;
+        if (load_c_elem.y)
+          mat_c[submc_offset_l.x + offset_c.y] = reg_c[0][0][0].zw;
+      }
+      if (load_data_l.y) {
+        // reg_mc[1] = mat_c[submc_offset_l.y];				 // c01
+        if (load_c_elem.x)
+          mat_c[submc_offset_l.y + offset_c.x] = reg_c[0][1][0].xy;
+        if (load_c_elem.y)
+          mat_c[submc_offset_l.y + offset_c.y] = reg_c[0][1][0].zw;
+      }
+      if (load_data_l.z) {
+        // reg_mc[2] = mat_c[submc_offset_l.z];				 // c10
+        if (load_c_elem.z)
+          mat_c[submc_offset_l.z + offset_c.z] = reg_c[1][0][0].xy;
+        if (load_c_elem.w)
+          mat_c[submc_offset_l.z + offset_c.w] = reg_c[1][0][0].zw;
+      }
+      if (load_data_l.w) {
+        // reg_mc[3] = mat_c[submc_offset_l.w];	 // c11
+        if (load_c_elem.z)
+          mat_c[submc_offset_l.w + offset_c.z] = reg_c[1][1][0].xy;
+        if (load_c_elem.w)
+          mat_c[submc_offset_l.w + offset_c.w] = reg_c[1][1][0].zw;
+      }
+      // * right partition
+      if (load_data_r.x) {
+        // reg_mc[0] = mat_c[submc_offset_l.x];				 // c00
+        if (load_c_elem.x)
+          mat_c[submc_offset_r.x + offset_c.x] = reg_c[0][0][1].xy;
+        if (load_c_elem.y)
+          mat_c[submc_offset_r.x + offset_c.y] = reg_c[0][0][1].zw;
+      }
+      if (load_data_r.y) {
+        // reg_mc[1] = mat_c[submc_offset_l.y];				 // c01
+        if (load_c_elem.x)
+          mat_c[submc_offset_r.y + offset_c.x] = reg_c[0][1][1].xy;
+        if (load_c_elem.y)
+          mat_c[submc_offset_r.y + offset_c.y] = reg_c[0][1][1].zw;
+      }
+      if (load_data_r.z) {
+        // reg_mc[2] = mat_c[submc_offset_l.z];				 // c10
+        if (load_c_elem.z)
+          mat_c[submc_offset_r.z + offset_c.z] = reg_c[1][0][1].xy;
+        if (load_c_elem.w)
+          mat_c[submc_offset_r.z + offset_c.w] = reg_c[1][0][1].zw;
+      }
+      if (load_data_r.w) {
+        // reg_mc[3] = mat_c[submc_offset_l.w];	 // c11
+        if (load_c_elem.z)
+          mat_c[submc_offset_r.w + offset_c.z] = reg_c[1][1][1].xy;
+        if (load_c_elem.w)
+          mat_c[submc_offset_r.w + offset_c.w] = reg_c[1][1][1].zw;
+      }
+      barrier(CLK_LOCAL_MEM_FENCE);
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+  }
+  barrier(CLK_LOCAL_MEM_FENCE);
 }
+
+#undef LThreadX
+#undef LThreadY
+#undef LKBatch
+#undef LMNPart
+#undef LVecExt
+
+#undef LPartWidthA
+#undef LPartWidthB
+
+#undef MPackMatSize
+
+#undef Gx
+#undef Gy
+#undef Lx
+#undef Ly
+#undef FirstLocalThread
+
+#undef LPartAOffset
+#undef LPartBOffset
+
+#undef GDK
+#undef GDM
+#undef GDN
+
+#undef AiAiBiBi
+#undef ArArBrBr
+#undef ArAiArAi
+#undef BrBiBrBi
+#undef AiArAiAr
+#undef BiBrBiBr
+#undef ArAiBrBi
+
+#undef V4Offset
 
 #endif
 
-
 )";
-
-
-
-
