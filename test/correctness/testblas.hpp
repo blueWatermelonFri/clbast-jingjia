@@ -157,7 +157,7 @@ template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kVecS
 
 // The layout/triangle options to test with
 template <typename T, typename U> const std::vector<Layout> TestBlas<T,U>::kLayouts = {
-  //Layout::kRowMajor,
+   Layout::kRowMajor,
    Layout::kColMajor
 };
 template <typename T, typename U> const std::vector<Triangle> TestBlas<T,U>::kTriangles = {
@@ -166,7 +166,7 @@ template <typename T, typename U> const std::vector<Triangle> TestBlas<T,U>::kTr
   };
 template <typename T, typename U> const std::vector<Side> TestBlas<T,U>::kSides = {
   Side::kLeft, 
-  //Side::kRight
+  Side::kRight
   };
 template <typename T, typename U> const std::vector<Diagonal> TestBlas<T,U>::kDiagonals = {Diagonal::kUnit, Diagonal::kNonUnit};
 
