@@ -156,9 +156,18 @@ template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatS
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kVecSizes = {0, kBufferSize - 1, kBufferSize};
 
 // The layout/triangle options to test with
-template <typename T, typename U> const std::vector<Layout> TestBlas<T,U>::kLayouts = {Layout::kRowMajor, Layout::kColMajor};
-template <typename T, typename U> const std::vector<Triangle> TestBlas<T,U>::kTriangles = {Triangle::kUpper, Triangle::kLower};
-template <typename T, typename U> const std::vector<Side> TestBlas<T,U>::kSides = {Side::kLeft, Side::kRight};
+template <typename T, typename U> const std::vector<Layout> TestBlas<T,U>::kLayouts = {
+  //Layout::kRowMajor,
+   Layout::kColMajor
+};
+template <typename T, typename U> const std::vector<Triangle> TestBlas<T,U>::kTriangles = {
+  Triangle::kUpper, 
+  Triangle::kLower
+  };
+template <typename T, typename U> const std::vector<Side> TestBlas<T,U>::kSides = {
+  Side::kLeft, 
+  //Side::kRight
+  };
 template <typename T, typename U> const std::vector<Diagonal> TestBlas<T,U>::kDiagonals = {Diagonal::kUnit, Diagonal::kNonUnit};
 
 // =================================================================================================

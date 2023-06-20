@@ -261,6 +261,9 @@ set(SOURCES
   src/kernels/level3/cgemm/CGEMM_TT.cpp
   src/kernels/level3/ctrmm/CTRMM_LNX.cpp
   src/kernels/level3/ctrmm/ICTRMMKernel.cpp
+  src/kernels/level3/ctrsm/ICTRSMKernel.cpp
+  src/kernels/level3/ctrsm/CTRSM_LNX.cpp
+  src/kernels/level3/ctrsm/CTRSM_UNX.cpp
 )
 set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual Studio
   include/clblast_half.h
@@ -290,6 +293,7 @@ set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual
   src/kernels/level3/cgemm/RuntimeContract.hpp
   src/kernels/level3/cgemm/ICGEMMKernel.hpp
   src/kernels/level3/ctrmm/ICTRMMKernel.hpp
+  src/kernels/level3/ctrsm/ICTRSMKernel.hpp
 )
 if(OPENCL)
   set(SOURCES ${SOURCES} src/clblast.cpp src/clblast_c.cpp src/tuning/tuning_api.cpp)
