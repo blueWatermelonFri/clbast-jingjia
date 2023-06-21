@@ -204,3 +204,4 @@ ICTRSMKernel &ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::
 {
     return ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kNo, Diagonal::kNonUnit>();
 }
+

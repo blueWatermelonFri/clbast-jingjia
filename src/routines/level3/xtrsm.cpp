@@ -221,7 +221,6 @@ namespace clblast
         auto work = ktype.BatchBegin(layout, a_transpose, side, triangle, diagonal, m, n);
         while (work)
         {
-
           {
             auto args = 0;
             kernel_ndg.SetArgument(args++, (int)m);
@@ -258,7 +257,6 @@ namespace clblast
             kernel_diag.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
             kernel_diag.SetArgument(args++, (int)(diagonal == Diagonal::kUnit));
           }
-
           const auto global_dim = ktype.GetGlobalDim(m, n);
           const auto block_dim = ktype.GetBlockDim(m, n);
           //printf("Workload %d, grid:%ld,%ld (4xtra=%ld)\n", ktype.GetBatchGm(), global_dim[0], global_dim[1], extra_size);
@@ -377,6 +375,8 @@ namespace clblast
                                               //
                                               ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kNo>().GetCLSource(), //
                                               ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kNo>().GetCLSource(), //
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kYes>().GetCLSource(), //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kYes>().GetCLSource(), //
                                                                                                                                       //
                                           });
     if (xtrsm_instance.DoTrsm(layout, side, triangle, a_transpose, diagonal,

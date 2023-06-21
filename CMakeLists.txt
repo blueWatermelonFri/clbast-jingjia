@@ -264,6 +264,8 @@ set(SOURCES
   src/kernels/level3/ctrsm/ICTRSMKernel.cpp
   src/kernels/level3/ctrsm/CTRSM_LNX.cpp
   src/kernels/level3/ctrsm/CTRSM_UNX.cpp
+  src/kernels/level3/ctrsm/CTRSM_LTX.cpp
+  src/kernels/level3/ctrsm/CTRSM_UTX.cpp
 )
 set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual Studio
   include/clblast_half.h

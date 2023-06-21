@@ -1,7 +1,5 @@
 #include "ICTRSMKernel.hpp"
 
-
-
 #include "../cgemm/RuntimeContract.hpp"
 
 using namespace clblast;
@@ -19,8 +17,6 @@ int ICTRSMKernel::GetBConjSign(Transpose tb)
     rtc.EnsureExpect(tb, Transpose::kNo);
     return tb == Transpose::kConjugate ? -1 : 1;
 }
-
-
 
 template <Triangle TrLU, Side S, Transpose Trans>
 static ICTRSMKernel &ChooseKernelByDiag(Diagonal a_unit_dg)
@@ -45,10 +41,10 @@ static ICTRSMKernel &ChooseKernelByTranspose(Transpose a_trans, Diagonal a_unit_
     {
     case Transpose::kNo:
         return ChooseKernelByDiag<TrLU, S, Transpose::kNo>(a_unit_dg);
-
     case Transpose::kYes:
+        return ChooseKernelByDiag<TrLU, S, Transpose::kYes>(a_unit_dg);
     case Transpose::kConjugate:
-        
+        return ChooseKernelByDiag<TrLU, S, Transpose::kConjugate>(a_unit_dg);
     default:
         rtc.EnumValueOutOfRange(a_unit_dg, EnumClassName(Transpose));
     }
