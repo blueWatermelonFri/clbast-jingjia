@@ -26,6 +26,10 @@
 namespace clblast {
 // =================================================================================================
 
+struct GlobalTestOption {
+  static bool isConvGemm;
+};
+
 // See comment at top of file for a description of the class
 template <typename T, typename U>
 class TestBlas: public Tester<T,U> {
@@ -133,7 +137,7 @@ template <typename T, typename U> const int TestBlas<T,U>::kSeed = 42; // fixed 
 // Test settings for the regular test. Append to these lists in case more tests are required.
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kVectorDims = { 7, 93, 144, 4096 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kIncrements = { 1, 2, 7 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixDims = { 7, 64, 272,513,1025};
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixDims = { 7, 64, 272, 513, 1024, 1025 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixVectorDims = { 61, 256 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kBandSizes = { 4, 19 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kBatchCounts = { 1, 3 };
