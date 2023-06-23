@@ -428,14 +428,16 @@ namespace clblast
     static XtrsmJm<float2> xtrsm_instance("", queue_, Routine::event_, "", {}, PrecisionValue<float2>(), {},
                                           {
                                               //
-                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kNo>().GetCLSource(),  //
-                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kNo>().GetCLSource(),  //
-                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kYes>().GetCLSource(), //
-                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kYes>().GetCLSource(), //
-                                                                                                                                       ////////////////////////////////////////
-                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kRight, Transpose::kNo>().GetCLSource(), //
-                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kRight, Transpose::kNo>().GetCLSource(), //
-                                                                                                                                       //
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kNo>().GetCLSource(),   //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kNo>().GetCLSource(),   //
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kYes>().GetCLSource(),  //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kYes>().GetCLSource(),  //
+                                                                                                                                        ////////////////////////////////////////
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kRight, Transpose::kNo>().GetCLSource(),  //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kRight, Transpose::kNo>().GetCLSource(),  //
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kRight, Transpose::kYes>().GetCLSource(), //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kRight, Transpose::kYes>().GetCLSource(), //
+                                                                                                                                        //
                                           });
     if (xtrsm_instance.DoTrsm(layout, side, triangle, a_transpose, diagonal,
                               m, n, alpha,
