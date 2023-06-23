@@ -209,11 +209,10 @@ namespace clblast
       auto extra_size = ktype.GetExtraDevMemSize(
           layout, a_transpose, side, triangle, diagonal, m, n, a_ld, b_ld, a_offset, b_offset);
       auto buf_rhs_temp = Buffer<float2>(context_, extra_size);
-
+      // std::printf("TRSMKERNEL %ld,%ld,%ld\n", m, n, m);
       if (kdiag_name && kndg_name)
       {
         rtc.EnsureExpect(layout, Layout::kColMajor);
-       // std::printf("TRSMKERNEL %ld,%ld,%ld\n", m, n, m);
 
         auto kernel_diag = Kernel(program_, kdiag_name);
         auto kernel_ndg = Kernel(program_, kndg_name);
@@ -221,45 +220,101 @@ namespace clblast
         auto work = ktype.BatchBegin(layout, a_transpose, side, triangle, diagonal, m, n);
         while (work)
         {
+          if (side == Side::kLeft)
           {
-            auto args = 0;
-            kernel_ndg.SetArgument(args++, (int)m);
-            kernel_ndg.SetArgument(args++, (int)n);
-            kernel_ndg.SetArgument(args++, (int)m);
-            kernel_ndg.SetArgument(args++, buf_rhs_temp());
-            kernel_ndg.SetArgument(args++, ktype.GetBatchGm());
-            kernel_ndg.SetArgument(args++, a_buffer());
-            kernel_ndg.SetArgument(args++, (int)a_ld);
-            kernel_ndg.SetArgument(args++, b_buffer());
-            kernel_ndg.SetArgument(args++, (int)b_ld);
-            kernel_ndg.SetArgument(args++, b_buffer());
-            kernel_ndg.SetArgument(args++, (int)b_ld);
-            kernel_ndg.SetArgument(args++, alpha.real());
-            kernel_ndg.SetArgument(args++, alpha.imag());
-            kernel_ndg.SetArgument(args++, ktype.GetAConjSign(a_transpose));
-            kernel_ndg.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
-            kernel_ndg.SetArgument(args++, (int)(alpha != float2{0}));
+            {
+              auto args = 0;
+              kernel_ndg.SetArgument(args++, (int)m);
+              kernel_ndg.SetArgument(args++, (int)n);
+              kernel_ndg.SetArgument(args++, (int)m);
+              kernel_ndg.SetArgument(args++, buf_rhs_temp());
+              kernel_ndg.SetArgument(args++, ktype.GetBatchGm());
+              kernel_ndg.SetArgument(args++, a_buffer());
+              kernel_ndg.SetArgument(args++, (int)a_ld);
+              kernel_ndg.SetArgument(args++, b_buffer());
+              kernel_ndg.SetArgument(args++, (int)b_ld);
+              kernel_ndg.SetArgument(args++, b_buffer());
+              kernel_ndg.SetArgument(args++, (int)b_ld);
+              kernel_ndg.SetArgument(args++, alpha.real());
+              kernel_ndg.SetArgument(args++, alpha.imag());
+              kernel_ndg.SetArgument(args++, ktype.GetAConjSign(a_transpose));
+              kernel_ndg.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
+              kernel_ndg.SetArgument(args++, (int)(alpha != float2{0}));
+            }
+            {
+              auto args = 0;
+              kernel_diag.SetArgument(args++, (int)m);
+              kernel_diag.SetArgument(args++, (int)n);
+              kernel_diag.SetArgument(args++, (int)m);
+              kernel_diag.SetArgument(args++, buf_rhs_temp());
+              kernel_diag.SetArgument(args++, ktype.GetBatchGm());
+              kernel_diag.SetArgument(args++, a_buffer());
+              kernel_diag.SetArgument(args++, (int)a_ld);
+              kernel_diag.SetArgument(args++, b_buffer());
+              kernel_diag.SetArgument(args++, (int)b_ld);
+              kernel_diag.SetArgument(args++, b_buffer());
+              kernel_diag.SetArgument(args++, (int)b_ld);
+              kernel_diag.SetArgument(args++, ktype.GetAConjSign(a_transpose));
+              kernel_diag.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
+              kernel_diag.SetArgument(args++, (int)(diagonal == Diagonal::kUnit));
+            }
           }
+          else if (side == Side::kRight)
           {
-            auto args = 0;
-            kernel_diag.SetArgument(args++, (int)m);
-            kernel_diag.SetArgument(args++, (int)n);
-            kernel_diag.SetArgument(args++, (int)m);
-            kernel_diag.SetArgument(args++, buf_rhs_temp());
-            kernel_diag.SetArgument(args++, ktype.GetBatchGm());
-            kernel_diag.SetArgument(args++, a_buffer());
-            kernel_diag.SetArgument(args++, (int)a_ld);
-            kernel_diag.SetArgument(args++, b_buffer());
-            kernel_diag.SetArgument(args++, (int)b_ld);
-            kernel_diag.SetArgument(args++, b_buffer());
-            kernel_diag.SetArgument(args++, (int)b_ld);
-            kernel_diag.SetArgument(args++, ktype.GetAConjSign(a_transpose));
-            kernel_diag.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
-            kernel_diag.SetArgument(args++, (int)(diagonal == Diagonal::kUnit));
+
+            {
+              auto args = 0;
+              kernel_ndg.SetArgument(args++, (int)m);
+              kernel_ndg.SetArgument(args++, (int)n);
+              kernel_ndg.SetArgument(args++, (int)n);
+              kernel_ndg.SetArgument(args++, a_buffer());
+              kernel_ndg.SetArgument(args++, (int)a_ld);
+              kernel_ndg.SetArgument(args++, b_buffer());
+              kernel_ndg.SetArgument(args++, (int)b_ld);
+              kernel_ndg.SetArgument(args++, b_buffer());
+              kernel_ndg.SetArgument(args++, (int)b_ld);
+              kernel_ndg.SetArgument(args++, alpha.real());
+              kernel_ndg.SetArgument(args++, alpha.imag());
+              kernel_ndg.SetArgument(args++, ktype.GetAConjSign(a_transpose));
+              kernel_ndg.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
+              kernel_ndg.SetArgument(args++, (int)(alpha != float2{0}));
+              kernel_ndg.SetArgument(args++, (int)(diagonal == Diagonal::kUnit));
+              kernel_ndg.SetArgument(args++, ktype.GetBatchGm());
+            }
+            {
+              auto args = 0;
+              kernel_diag.SetArgument(args++, (int)m);
+              kernel_diag.SetArgument(args++, (int)n);
+              kernel_diag.SetArgument(args++, (int)n);
+              kernel_diag.SetArgument(args++, a_buffer());
+              kernel_diag.SetArgument(args++, (int)a_ld);
+              kernel_diag.SetArgument(args++, b_buffer());
+              kernel_diag.SetArgument(args++, (int)b_ld);
+              kernel_diag.SetArgument(args++, b_buffer());
+              kernel_diag.SetArgument(args++, (int)b_ld);
+              kernel_diag.SetArgument(args++, alpha.real());
+              kernel_diag.SetArgument(args++, alpha.imag());
+              kernel_diag.SetArgument(args++, ktype.GetAConjSign(a_transpose));
+              kernel_diag.SetArgument(args++, ktype.GetBConjSign(Transpose::kNo));
+              kernel_diag.SetArgument(args++, (int)(alpha != float2{0}));
+              kernel_diag.SetArgument(args++, (int)(diagonal == Diagonal::kUnit));
+              kernel_diag.SetArgument(args++, ktype.GetBatchGm());
+            }
           }
+          else
+          {
+            rtc.Error("unhandled side.");
+          }
+          //////////////////////////////////////////////////////////////////////////////////////////
           const auto global_dim = ktype.GetGlobalDim(m, n);
           const auto block_dim = ktype.GetBlockDim(m, n);
-          //printf("Workload %d, grid:%ld,%ld (4xtra=%ld)\n", ktype.GetBatchGm(), global_dim[0], global_dim[1], extra_size);
+          /*
+          printf(
+              "Workload %d, grid:%ld,%ld (4xtra=%ld) m,n = %ld,%ld, lda,ldb = %ld,%ld\n",
+              ktype.GetBatchGm(),
+              global_dim[0], global_dim[1], extra_size, m, n, a_ld, b_ld);
+*/
+
           {
             auto ndg_event = Event();
             RunKernel(
@@ -373,11 +428,14 @@ namespace clblast
     static XtrsmJm<float2> xtrsm_instance("", queue_, Routine::event_, "", {}, PrecisionValue<float2>(), {},
                                           {
                                               //
-                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kNo>().GetCLSource(), //
-                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kNo>().GetCLSource(), //
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kNo>().GetCLSource(),  //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kNo>().GetCLSource(),  //
                                               ICTRSMKernel::GetKernel<Triangle::kLower, Side::kLeft, Transpose::kYes>().GetCLSource(), //
                                               ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kLeft, Transpose::kYes>().GetCLSource(), //
-                                                                                                                                      //
+                                                                                                                                       ////////////////////////////////////////
+                                              ICTRSMKernel::GetKernel<Triangle::kLower, Side::kRight, Transpose::kNo>().GetCLSource(), //
+                                              ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kRight, Transpose::kNo>().GetCLSource(), //
+                                                                                                                                       //
                                           });
     if (xtrsm_instance.DoTrsm(layout, side, triangle, a_transpose, diagonal,
                               m, n, alpha,

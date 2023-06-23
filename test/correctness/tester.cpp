@@ -519,7 +519,22 @@ bool TestSimilarity(const float2 val1, const float2 val2) {
   const auto imag = TestSimilarity(val1.imag(), val2.imag());
   if (real && imag) { return true; }
   // also OK if one is good and the combined is good (indicates a big diff between real & imag)
-  if (real || imag) { return TestSimilarity(val1.real() + val1.imag(), val2.real() + val2.imag()); }
+  /*
+        the original test condition is wrong, because a postive real part and a negative imag part will cancel each other out,
+      producing false negatives. 
+
+            if (real || imag) { return TestSimilarity(
+              val1.real() + val1.imag(), 
+              val2.real() + val2.imag()); 
+            }
+        this test should take L1 norm of the difference vector.
+    }
+  */
+    if (real || imag) { return TestSimilarity(
+      static_cast<double>(std::abs(val1.real() - val2.real()) + std::abs(val1.imag() - val2.imag())),
+      0.0
+    ); 
+  }
   return false; // neither real nor imag is good, return false
 }
 template <>
@@ -528,7 +543,25 @@ bool TestSimilarity(const double2 val1, const double2 val2) {
   const auto imag = TestSimilarity(val1.imag(), val2.imag());
   if (real && imag) { return true; }
   // also OK if one is good and the combined is good (indicates a big diff between real & imag)
-  if (real || imag) { return TestSimilarity(val1.real() + val1.imag(), val2.real() + val2.imag()); }
+   /*
+
+      by 
+
+        the original test condition is wrong, because a postive real part and a negative imag part will cancel each other out,
+      producing false negatives. 
+
+            if (real || imag) { return TestSimilarity(
+              val1.real() + val1.imag(), 
+              val2.real() + val2.imag()); 
+            }
+        this test should take L1 norm of the difference vector.
+    }
+  */
+    if (real || imag) { return TestSimilarity(
+      static_cast<double>(std::abs(val1.real() - val2.real()) + std::abs(val1.imag() - val2.imag())),
+      0.0
+    ); 
+  }
   return false; // neither real nor imag is good, return false
 }
 template <>

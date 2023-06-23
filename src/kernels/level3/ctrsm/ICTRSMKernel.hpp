@@ -71,5 +71,7 @@ namespace clblast
         template <Triangle LU, Side ASide, Transpose ATrans, Diagonal ADiag = Diagonal::kNonUnit>
         static ICTRSMKernel &GetKernel();
         static ICTRSMKernel &GetKernel(Triangle, Side, Transpose, Diagonal);
+
+        static ICTRSMKernel &GetNullKernel();
     };
 } // namespace clblast
