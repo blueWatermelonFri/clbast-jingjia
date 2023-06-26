@@ -260,6 +260,9 @@ set(SOURCES
   src/kernels/level3/cgemm/CGEMM_TN.cpp
   src/kernels/level3/cgemm/CGEMM_TT.cpp
   src/kernels/level3/ctrmm/CTRMM_LNX.cpp
+  src/kernels/level3/ctrmm/CTRMM_LTX.cpp
+  src/kernels/level3/ctrmm/CTRMM_RNX.cpp
+  src/kernels/level3/ctrmm/CTRMM_RTX.cpp
   src/kernels/level3/ctrmm/ICTRMMKernel.cpp
 )
 set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual Studio
