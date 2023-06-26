@@ -50,6 +50,14 @@ namespace clblast
 #include "../../kernels/level3/sgemm_nn.opencl"
 #include "../../kernels/level3/sgemm_tt.opencl"
 #include "../../kernels/level3/sgemm_tn.opencl"
+#include "../../kernels/level3/hgemm_common.opencl"
+#include "../../kernels/level3/hgemm_nt.opencl"
+#include "../../kernels/level3/hgemm_nn.opencl"
+#include "../../kernels/level3/hgemm_tt.opencl"
+#include "../../kernels/level3/hgemm_tn.opencl"
+#include "../../kernels/level3/hgemm_common_vv.opencl"
+#include "../../kernels/level3/hgemm_kernel_vv.opencl"
+#include "../../kernels/level3/hgemm_indirect.opencl"
                                                                                                                     , // CGEMM
                                                                                                                     ICGEMMKernel::GetKernel<Transpose::kNo, Transpose::kYes>().GetCLSource(), ICGEMMKernel::GetKernel<Transpose::kNo, Transpose::kNo>().GetCLSource(), ICGEMMKernel::GetKernel<Transpose::kYes, Transpose::kNo>().GetCLSource(), ICGEMMKernel::GetKernel<Transpose::kYes, Transpose::kYes>().GetCLSource()
 
@@ -471,6 +479,234 @@ namespace clblast
     // Launches the kernel
     RunKernel(kernel, queue_, device_, global, local, event_);
   }
+
+  template <>
+  void Xgemm<half>::DoGemm(const Layout layout,
+                           const Transpose a_transpose, const Transpose b_transpose,
+                           const size_t m, const size_t n, const size_t k,
+                           const half alpha,
+                           const Buffer<half> &a_buffer, const size_t a_offset, const size_t a_ld,
+                           const Buffer<half> &b_buffer, const size_t b_offset, const size_t b_ld,
+                           const half beta,
+                           const Buffer<half> &c_buffer, const size_t c_offset, const size_t c_ld,
+                           const Buffer<half> &temp_buffer, const bool temp_buffer_provided)
+  {
+    // Two methods to choose from, select which one to run
+    const auto do_gemm_direct = UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+    const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+    // Sets the tile sizes
+    const size_t WGDM = 128;
+    const size_t WGDN = 128;
+    const size_t WGDK = 32;
+    const size_t MDIMCD = 16;
+    const size_t NDIMCD = 16;
+    const int INDIRECT = 512;
+
+    // Calculates the ceiled versions of m, n, and k
+    size_t m_ceiled = Ceil(m, WGDM);
+    size_t n_ceiled = Ceil(n, WGDN);
+    size_t k_ceiled = Ceil(k, WGDK);
+
+    // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+    bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+    size_t a_one, a_two, b_one, b_two, c_one, c_two;
+    ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                     a_one, a_two, b_one, b_two, c_one, c_two,
+                     a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                     gemm_kernel_id);
+
+    // Tests three matrices (A, B, C) for validity, first from a perspective of the OpenCL buffers and
+    // their sizes, and then from a perspective of parameter values (e.g. m, n, k). Tests whether the
+    // OpenCL buffers are valid and non-zero and whether the OpenCL buffers have sufficient storage
+    // space. Also tests that the leading dimensions of:
+    //    matrix A cannot be less than K when rotated, or less than M when not-rotated
+    //    matrix B cannot be less than N when rotated, or less than K when not-rotated
+    //    matrix C cannot be less than N when rotated, or less than M when not-rotated
+    TestMatrixA(a_one, a_two, a_buffer, a_offset, a_ld);
+    TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
+    TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
+
+    // Process the layout parameter
+    auto m_ = m;
+    auto n_ = n;
+    auto a_buffer_ = a_buffer;
+    auto b_buffer_ = b_buffer;
+    auto a_offset_ = a_offset;
+    auto b_offset_ = b_offset;
+    auto a_ld_ = a_ld;
+    auto b_ld_ = b_ld;
+    auto a_transpose_ = a_transpose;
+    auto b_transpose_ = b_transpose;
+    auto a_conjugate_ = a_conjugate;
+    auto b_conjugate_ = b_conjugate;
+    if (layout == Layout::kRowMajor)
+    {
+      std::swap(m_, n_);
+      std::swap(m_ceiled, n_ceiled);
+      std::swap(a_buffer_, b_buffer_);
+      std::swap(a_offset_, b_offset_);
+      std::swap(a_ld_, b_ld_);
+      std::swap(a_transpose_, b_transpose_);
+      std::swap(a_conjugate_, b_conjugate_);
+      std::swap(a_one, b_one);
+      std::swap(a_two, b_two);
+    }
+
+    // Inderect kernel
+    bool use_indirect = !(a_ld % 8 == 0 && b_ld % 8 == 0 && a_offset % 8 == 0 && b_offset % 8 == 0 && k % 32 == 0)
+                        && (m * n * k > INDIRECT * INDIRECT * INDIRECT);
+    if (use_indirect) {
+      // Calculate if need transpose
+      bool a_need_transpose = (a_transpose_ != Transpose::kNo);
+      bool b_need_transpose = (b_transpose_ == Transpose::kNo);
+
+      // Calculate temp buffer size
+      size_t a_temp_size = m_ceiled * k_ceiled;
+      size_t b_temp_size = n_ceiled * k_ceiled;
+
+      // Calculate temp
+      auto a_temp = Buffer<half>(context_, a_temp_size);
+      auto b_temp = Buffer<half>(context_, b_temp_size);
+
+      // Create events for opencl
+      auto eventWaitList = std::vector<Event>();
+      auto emptyEventList = std::vector<Event>();
+
+      // Do transpose
+      auto eventProcessA = Event();
+      PadCopyTransposeMatrix(queue_, device_, db_, eventProcessA.pointer(), emptyEventList,
+                            a_one, a_two, a_ld_, a_offset_, a_buffer_,
+                            m_ceiled, k_ceiled, m_ceiled, 0, a_temp,
+                            ConstantOne<half>(), program_,
+                            true, a_need_transpose, false);
+      eventWaitList.push_back(eventProcessA);
+
+      // As above, but now for matrix B
+      auto eventProcessB = Event();
+      PadCopyTransposeMatrix(queue_, device_, db_, eventProcessB.pointer(), emptyEventList,
+                            b_one, b_two, b_ld_, b_offset_, b_buffer_,
+                            n_ceiled, k_ceiled, n_ceiled, 0, b_temp,
+                            ConstantOne<half>(), program_,
+                            true, b_need_transpose, false);
+      eventWaitList.push_back(eventProcessB);
+
+      // Retrieves the Xgemm kernel from the compiled binary
+      auto kernel = Kernel(program_, "hgemm_indirect");
+
+      // Sets the kernel arguments
+      kernel.SetArgument(0, static_cast<int>(m_ceiled));
+      kernel.SetArgument(1, static_cast<int>(n_ceiled));
+      kernel.SetArgument(2, static_cast<int>(k_ceiled));
+      kernel.SetArgument(3, static_cast<int>(m_));
+      kernel.SetArgument(4, static_cast<int>(n_));
+      kernel.SetArgument(5, alpha);
+      kernel.SetArgument(6, beta);
+      kernel.SetArgument(7, a_temp());
+      kernel.SetArgument(8, static_cast<int>(0));
+      kernel.SetArgument(9, static_cast<int>(m_ceiled));
+      kernel.SetArgument(10, b_temp());
+      kernel.SetArgument(11, static_cast<int>(0));
+      kernel.SetArgument(12, static_cast<int>(n_ceiled));
+      kernel.SetArgument(13, c_buffer());
+      kernel.SetArgument(14, static_cast<int>(c_offset));
+      kernel.SetArgument(15, static_cast<int>(c_ld));
+
+      // Computes the global and local thread sizes
+      const auto global = std::vector<size_t>{
+          (m_ceiled * MDIMCD) / WGDM,
+          (n_ceiled * NDIMCD) / WGDN};
+      const auto local = std::vector<size_t>{MDIMCD, NDIMCD};
+
+      // Launches the kernel
+      RunKernel(kernel, queue_, device_, global, local, event_, eventWaitList);
+      // queue_.Finish();
+      // half b[n_ceiled * k_ceiled];
+      // b_buffer.Read(queue_, n_ * k, b);
+      // for (size_t i = 0; i < n_; i++) {
+      //   for (size_t j = 0; j < k; j++) {
+      //     printf("%.2f ", GetRealArg(b[i + j * n_]));
+      //   }
+      //   printf("\n");
+      // }
+      // printf("\n");
+
+      // b_temp.Read(queue_, n_ceiled * k_ceiled, b, b_temp_offset);
+      // for (size_t i = 0; i < n_ceiled; i++) {
+      //   for (size_t j = 0; j < k_ceiled; j++) {
+      //     printf("%.2f ", GetRealArg(b[i + j * n_ceiled]));
+      //   }
+      //   printf("\n");
+      // }
+      // printf("\n");
+
+      return;
+    } else {
+      // Direct kernels
+      // Run hgemm kernel optimized for JM9200
+      std::string kernel_name;
+      if (a_transpose_ == Transpose::kYes)
+      {
+        if (b_transpose_ == Transpose::kYes)
+        {
+          kernel_name = "hgemmtt";
+        }
+        else
+        {
+          kernel_name = "hgemmtn";
+        }
+      }
+      else
+      {
+        if (b_transpose_ == Transpose::kYes)
+        {
+          kernel_name = "hgemmnt";
+        }
+        else
+        {
+          kernel_name = "hgemmnn";
+        }
+      }
+      if (a_ld % 8 == 0 && b_ld % 8 == 0 && a_offset % 8 == 0 && b_offset % 8 == 0 && k % 32 == 0)
+      {
+        kernel_name += "_vv";
+      }
+
+      auto kernel = Kernel(program_, kernel_name);
+
+      // Sets the kernel arguments
+      kernel.SetArgument(0, static_cast<int>(m_));
+      kernel.SetArgument(1, static_cast<int>(n_));
+      kernel.SetArgument(2, static_cast<int>(k));
+      kernel.SetArgument(3, alpha);
+      kernel.SetArgument(4, beta);
+      kernel.SetArgument(5, a_buffer_());
+      kernel.SetArgument(6, static_cast<int>(a_offset_));
+      kernel.SetArgument(7, static_cast<int>(a_ld_));
+      kernel.SetArgument(8, b_buffer_());
+      kernel.SetArgument(9, static_cast<int>(b_offset_));
+      kernel.SetArgument(10, static_cast<int>(b_ld_));
+      kernel.SetArgument(11, c_buffer());
+      kernel.SetArgument(12, static_cast<int>(c_offset));
+      kernel.SetArgument(13, static_cast<int>(c_ld));
+      kernel.SetArgument(14, static_cast<int>(a_transpose_));
+      kernel.SetArgument(15, static_cast<int>(b_transpose_));
+      kernel.SetArgument(16, static_cast<int>(0));
+      kernel.SetArgument(17, static_cast<int>(a_conjugate_));
+      kernel.SetArgument(18, static_cast<int>(b_conjugate_));
+
+      // Computes the global and local thread sizes
+      const auto global = std::vector<size_t>{
+          (m_ceiled * MDIMCD) / WGDM,
+          (n_ceiled * NDIMCD) / WGDN};
+      const auto local = std::vector<size_t>{MDIMCD, NDIMCD};
+
+      // Launches the kernel
+      RunKernel(kernel, queue_, device_, global, local, event_);
+      return;
+    }
+  }
+
 
   // =================================================================================================
 
