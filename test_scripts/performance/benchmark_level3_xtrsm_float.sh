@@ -1,6 +1,6 @@
 #!/bin/sh
 #!/bin/sh 
-# Environment
+# Environment float在新驱动(1.4.2-0kylin1)测试，旧驱动(1.2.1-0kylin1)存在编译器的随机bug
 export LD_LIBRARY_PATH=/home/niukeke/work/doc/mws1225-ocl-so/mws1225-ocl-so/:$LD_LIBRARY_PATH
 
 #left_lower_NN_float
