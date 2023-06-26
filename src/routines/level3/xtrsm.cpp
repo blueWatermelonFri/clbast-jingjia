@@ -187,7 +187,303 @@ namespace clblast
                                 const size_t a_ld, const Buffer<float> &b_buffer,
                                 const size_t b_offset, const size_t b_ld)
     {
-      return false;
+      if ((m == 0) || (n == 0)) { throw BLASError(StatusCode::kInvalidDimension); }
+      const auto k = (side == Side::kLeft) ? m : n;
+      TestMatrixA(k, k, a_buffer, a_offset, a_ld);
+      TestMatrixB(m, n, b_buffer, b_offset, b_ld);
+      const int isUnit = diagonal == Diagonal::kUnit ? 1 : 0;
+      const int block_size = 128;
+      std::string kernel_name_diagonal = "";
+      std::string kernel_name_normal = "";
+      bool bScalar = (a_ld % 128 == 0 && b_ld % 128 == 0 && m % 128 == 0 && n % 128 == 0) ? false : true;
+      if(bScalar){
+        if(triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kLeft){
+          kernel_name_diagonal = "strsm_diagonal_scalar_left_lower_NN";
+          kernel_name_normal = "strsm_normal_scalar_left_lower_NN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kLeft){
+          kernel_name_diagonal = "strsm_diagonal_scalar_left_upper_TN";
+          kernel_name_normal = "strsm_normal_scalar_left_upper_TN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kLeft){
+          kernel_name_diagonal = "strsm_diagonal_scalar_left_upper_NN";
+          kernel_name_normal = "strsm_normal_scalar_left_upper_NN";
+        }else if(triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kLeft){
+          kernel_name_diagonal = "strsm_diagonal_scalar_left_lower_TN";
+          kernel_name_normal = "strsm_normal_scalar_left_lower_TN";
+        }else if(triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_scalar_right_lower_NN";
+            kernel_name_normal = "strsm_normal_scalar_right_lower_NN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_scalar_right_upper_NN";
+            kernel_name_normal = "strsm_normal_scalar_right_upper_NN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_scalar_right_upper_TN";
+            kernel_name_normal = "strsm_normal_scalar_right_upper_TN";
+        }else if(triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_scalar_right_lower_TN";
+            kernel_name_normal = "strsm_normal_scalar_right_lower_TN";
+        }
+      }else{
+        if(triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kLeft){
+            kernel_name_diagonal = "strsm_diagonal_left_lower_NN";
+            kernel_name_normal = "strsm_normal_left_lower_NN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kLeft){
+            kernel_name_diagonal = "strsm_diagonal_left_upper_TN";
+            kernel_name_normal = "strsm_normal_left_upper_TN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kLeft){
+            kernel_name_diagonal = "strsm_diagonal_left_upper_NN";
+            kernel_name_normal = "strsm_normal_left_upper_NN";
+        }else if(triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kLeft){
+            kernel_name_diagonal = "strsm_diagonal_left_lower_TN";
+            kernel_name_normal = "strsm_normal_left_lower_TN";
+        }else if(triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_right_lower_NN";
+            kernel_name_normal = "strsm_normal_right_lower_NN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_right_upper_NN";
+            kernel_name_normal = "strsm_normal_right_upper_NN";
+        }else if(triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_right_upper_TN";
+            kernel_name_normal = "strsm_normal_right_upper_TN";
+        }else if(triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kRight){
+            kernel_name_diagonal = "strsm_diagonal_right_lower_TN";
+            kernel_name_normal = "strsm_normal_right_lower_TN";
+        }
+      }
+
+      //printf("kernel_name_diagonal: %s, kernel_name_normal: %s \n", kernel_name_diagonal.c_str(), kernel_name_normal.c_str());
+      auto kernel_diagonal = Kernel(program_, kernel_name_diagonal);
+      auto kernel_normal   = Kernel(program_, kernel_name_normal);
+      const int thread_divide_dim = side == Side::kLeft ? n : m;
+      //printf("thread_divide_dim: %d\n", thread_divide_dim);
+      int real_block_num = ceil(double(thread_divide_dim) / block_size);
+      real_block_num = real_block_num >= 8 ? 8 : real_block_num;
+      std::vector<size_t> global;
+      global.push_back(16 * real_block_num);
+      global.push_back(16);
+      std::vector<size_t> local;
+      local.push_back(16);
+      local.push_back(16);
+      std::vector<Event> event_wait_list;
+      const int tmp_m = ceil(float(m)/float(block_size)) * block_size;
+      const int tmp_n = ceil(float(n)/float(block_size)) * block_size;
+      if(side == Side::kLeft && triangle == Triangle::kUpper && a_transpose == Transpose::kYes ||
+        side == Side::kLeft && triangle == Triangle::kLower && a_transpose == Transpose::kNo)
+      {
+        for(int mi = 0;mi < m;mi += block_size)
+        {
+            const int block_index_y = mi / block_size; 
+            const auto trsm_alpha = (block_index_y == 0) ? alpha : ConstantOne<float>();
+            for(int ni = 0; ni < n; ni += 8 * block_size){
+                const int n_offset = ni;
+                for(int ki = 0;ki < block_index_y * block_size; ki += block_index_y * block_size){
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(0), sizeof(int), &n_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(1), sizeof(int), &block_index_y);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(8), sizeof(float), &alpha);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  //printf("kernel_normal : ni: %d, block_index_y: %d\n",ni, block_index_y);
+                  auto event = Event();
+                  RunKernel(kernel_normal, queue_, device_, global, local, event.pointer(),event_wait_list);
+                  event_wait_list.push_back(event);     
+              }
+              for(int ki = block_index_y * block_size;ki < (block_index_y + 1) * block_size; ki += (block_index_y + 1) * block_size){
+                  
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(0), sizeof(int), &n_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(1), sizeof(int), &block_index_y);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(8), sizeof(float), &trsm_alpha);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  bool is_last_kernel = ((mi + block_size) >= m && (ni + 8 * block_size) >= n);
+                  //printf("kernel_diagonal :is_last_kernel: %d,ni: %d, block_index_y: %d\n",is_last_kernel,ni, block_index_y);
+                  auto event = Event();
+                  auto event_pointer = is_last_kernel ? event_: event.pointer();
+                  RunKernel(kernel_diagonal, queue_, device_, global, local, event_pointer,event_wait_list);
+                  if(!is_last_kernel){
+                    event_wait_list.push_back(event);
+                  }
+              }
+            }
+        }
+      }else if(side == Side::kRight && triangle == Triangle::kLower && a_transpose == Transpose::kNo || 
+              side == Side::kRight && triangle == Triangle::kUpper && a_transpose == Transpose::kYes)
+      {
+        //printf("tmp_n: %d,tmp_m: %d\n", tmp_n,tmp_m);
+        for(int ni = tmp_n - block_size;ni >=0 ;ni -= block_size)
+        {
+            const int block_index_x = ni / block_size; 
+            const auto trsm_alpha = (block_index_x == (tmp_n / block_size - 1)) ? alpha : ConstantOne<float>();
+            for(int mi = 0; mi < m; mi += real_block_num * block_size){
+                const int m_offset = mi;
+                for(int ki =(block_index_x + 1) * block_size;ki < k; ki += k){
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(0), sizeof(int), &m_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(1), sizeof(int), &block_index_x);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(8), sizeof(float), &alpha);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  //printf("kernel_normal : ni: %d, block_index_x: %d\n",ni, block_index_x);
+                  auto event = Event();
+                  RunKernel(kernel_normal, queue_, device_, global, local, event.pointer(),event_wait_list);
+                  event_wait_list.push_back(event);        
+              }
+              for(int ki = block_index_x * block_size;ki < (block_index_x + 1) * block_size; ki += (block_index_x + 1) * block_size){
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(0), sizeof(int), &m_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(1), sizeof(int), &block_index_x);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(8), sizeof(float), &trsm_alpha);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  bool is_last_kernel = ((ni - block_size) < 0 && (mi + 8 * block_size) >= m);
+                  //printf("kernel_diagonal : is_last_kernel: %d,ni: %d, block_index_x: %d\n",is_last_kernel,ni, block_index_x);
+                  auto event = Event();
+                  auto event_pointer = is_last_kernel ? event_: event.pointer();
+                  RunKernel(kernel_diagonal, queue_, device_, global, local, event_pointer,event_wait_list);
+                  if(!is_last_kernel){
+                    event_wait_list.push_back(event);
+                  }
+              }
+            }
+        }
+      }else if(side == Side::kRight && triangle == Triangle::kUpper && a_transpose == Transpose::kNo ||
+              side == Side::kRight && triangle == Triangle::kLower && a_transpose == Transpose::kYes){
+        for(int ni = 0;ni < n ;ni += block_size)
+        {
+            const int block_index_x = ni / block_size; 
+            const auto trsm_alpha = (block_index_x == 0) ? alpha : ConstantOne<float>();
+            for(int mi = 0; mi < m; mi += 8 * block_size){
+                const int m_offset = mi;
+                for(int ki =0;ki < (block_index_x) * block_size; ki += (block_index_x) * block_size){
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(0), sizeof(int), &m_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(1), sizeof(int), &block_index_x);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(8), sizeof(float), &alpha);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  //printf("kernel_normal ni: %d,block_index_x: %d\n", ni, block_index_x);
+                  auto event = Event();
+                  RunKernel(kernel_normal, queue_, device_, global, local, event.pointer(),event_wait_list);
+                  event_wait_list.push_back(event);       
+              }
+              for(int ki = block_index_x * block_size;ki < (block_index_x + 1) * block_size; ki += (block_index_x + 1) * block_size){
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(0), sizeof(int), &m_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(1), sizeof(int), &block_index_x);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(8), sizeof(float), &trsm_alpha);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  bool is_last_kernel = ((ni + block_size) >= n && (mi + 8 * block_size) >= m);
+                  //printf("kernel_diagonal : is_last_kernel: %d,ni: %d, block_index_x: %d\n",is_last_kernel,ni, block_index_x);
+                  auto event = Event();
+                  auto event_pointer = is_last_kernel ? event_: event.pointer();
+                  RunKernel(kernel_diagonal, queue_, device_, global, local, event_pointer,event_wait_list);
+                  if(!is_last_kernel){
+                    event_wait_list.push_back(event);
+                  }
+              }
+            }
+        }
+      }else if(side == Side::kLeft && triangle == Triangle::kUpper && a_transpose == Transpose::kNo ||
+              side == Side::kLeft && triangle == Triangle::kLower && a_transpose == Transpose::kYes)
+      {
+        for(int mi = tmp_m - block_size;mi >= 0;mi -= block_size)
+        {
+            const int block_index_y = mi / block_size; 
+            const auto trsm_alpha = (block_index_y == (tmp_m / block_size - 1)) ? alpha : ConstantOne<float>();
+            for(int ni = 0; ni < n; ni += 8 * block_size)
+            {
+                const int n_offset = ni;
+                for(int ki = tmp_m - block_size; ki > block_index_y * block_size; ki -= (tmp_m - block_size - block_index_y * block_size))
+                {
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(0), sizeof(int), &n_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(1), sizeof(int), &block_index_y);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(8), sizeof(float), &alpha);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_normal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  //printf("kernel_normal : ni: %d,block_index_y: %d\n", ni, block_index_y);
+                  auto event = Event();
+                  RunKernel(kernel_normal, queue_, device_, global, local, event.pointer(),event_wait_list);
+                  event_wait_list.push_back(event);    
+               }
+              for(int ki = block_index_y * block_size;ki < (block_index_y + 1) * block_size; ki += (block_index_y + 1) * block_size)
+              {
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(0), sizeof(int), &n_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(1), sizeof(int), &block_index_y);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(2), sizeof(int), &m);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(3), sizeof(int), &n);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(4), sizeof(int), &k);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(5), sizeof(cl_mem), &a_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(6), sizeof(int), &a_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(7), sizeof(int), &a_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(8), sizeof(float), &trsm_alpha);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(9), sizeof(cl_mem), &b_buffer());
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(10), sizeof(int), &b_offset);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(11), sizeof(int), &b_ld);
+                  clSetKernelArg(kernel_diagonal(), static_cast<cl_uint>(12), sizeof(int), &isUnit);
+                  bool is_last_kernel = ((mi - block_size) < 0 && (ni + 8 * block_size) >= n);
+                  //printf("kernel_diagonal :is_last_kernel: %d,ni: %d, block_index_y: %d\n",is_last_kernel,ni, block_index_y);
+                  auto event = Event();
+                  auto event_pointer = is_last_kernel ? event_: event.pointer();
+                  RunKernel(kernel_diagonal, queue_, device_, global, local, event_pointer,event_wait_list);
+                  if(!is_last_kernel){
+                    event_wait_list.push_back(event);
+                  }
+              }
+           }
+        }
+      }
+      return true;
     }
 
     template <>
@@ -386,7 +682,148 @@ namespace clblast
   template <typename T>
   Xtrsm<T>::Xtrsm(Queue &queue, EventPointer event, const std::string &name) : Xgemm<T>(queue, event, name) {}
   // =================================================================================================
+  template <>
+  void Xtrsm<float>::DoTrsm(const Layout layout, Side side, Triangle triangle,
+                             const Transpose a_transpose, const Diagonal diagonal,
+                             size_t m, size_t n,
+                             const float alpha,
+                             const Buffer<float> &a_buffer, const size_t a_offset, const size_t a_ld,
+                             const Buffer<float> &b_buffer, const size_t b_offset, const size_t b_ld)
+  {
+       if((layout == Layout::kColMajor && triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kLeft) ||
+          (layout == Layout::kRowMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kRight)){
+          
+          auto xtrsmJm = XtrsmJm<float>("l_l_n",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_left_lower_NN.opencl"
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }else if((layout == Layout::kColMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kLeft) ||
+              (layout == Layout::kRowMajor && triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kRight)){
+          auto xtrsmJm = XtrsmJm<float>("l_u_t",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_left_upper_TN.opencl"
 
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }else if( (layout == Layout::kColMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kLeft ) ||
+                (layout == Layout::kRowMajor && triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kRight)){
+          auto xtrsmJm = XtrsmJm<float>("l_u_n",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_left_upper_NN.opencl"
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }else if((layout == Layout::kColMajor && triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kLeft) ||
+              (layout == Layout::kRowMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kRight)){
+          auto xtrsmJm = XtrsmJm<float>("l_l_t",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_left_lower_TN.opencl"
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }
+      else if((layout == Layout::kColMajor && triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kRight) ||
+              (layout == Layout::kRowMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kLeft ) ){
+
+          auto xtrsmJm = XtrsmJm<float>("r_l_n",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_right_lower_NN.opencl"           
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }else if((layout == Layout::kColMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kNo && side == Side::kRight) ||
+              (layout == Layout::kRowMajor && triangle == Triangle::kLower && a_transpose == Transpose::kNo && side == Side::kLeft )){
+          auto xtrsmJm = XtrsmJm<float>("r_u_n",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_right_upper_NN.opencl"
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }else if((layout == Layout::kColMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kRight) ||
+              (layout == Layout::kRowMajor && triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kLeft) ){
+          auto xtrsmJm = XtrsmJm<float>("r_u_t",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_right_upper_TN.opencl"
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }else if((layout == Layout::kColMajor && triangle == Triangle::kLower && a_transpose == Transpose::kYes && side == Side::kRight) ||
+              (layout == Layout::kRowMajor && triangle == Triangle::kUpper && a_transpose == Transpose::kYes && side == Side::kLeft)){
+          auto xtrsmJm = XtrsmJm<float>("r_l_t",queue_, Routine::event_,std::string(""),
+                                    {"strsm_normal"},
+                                    PrecisionValue<float>(),{},{
+            #include "../../kernels/level3/xtrsm_common.opencl"
+            #include "../../kernels/level3/xtrsm_right_lower_TN.opencl"
+          });
+          if (layout == Layout::kRowMajor) {
+              std::swap(m, n);
+              side = (side == Side::kLeft) ? Side::kRight : Side::kLeft;
+              triangle = (triangle == Triangle::kLower) ? Triangle::kUpper : Triangle::kLower;
+          }
+          xtrsmJm.DoTrsm(layout, side, triangle, a_transpose, diagonal, m, n, alpha, a_buffer, a_offset, a_ld,
+                          b_buffer, b_offset, b_ld);
+          return;
+      }
+  }
   // The entry point: transforming into col-major (if needed) and then running the col-major version
   template <>
   void Xtrsm<float2>::DoTrsm(const Layout layout, Side side, Triangle triangle,
