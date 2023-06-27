@@ -18,7 +18,8 @@
 #include "utilities/utilities.hpp"
 #include "test/correctness/testblas.hpp"
 
-bool clblast::GlobalTestOption::isConvGemm = false;
+
+clblast::GlobalTestOption::TestRoutine clblast::GlobalTestOption::test_rountine = clblast::GlobalTestOption::TestRoutine::kDefault;
 
 namespace clblast {
 // =================================================================================================
@@ -58,6 +59,10 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
     get_id1_(get_id1),
     get_id2_(get_id2) {
 
+  if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kXgemm) {
+    kMatrixDims = std::vector<size_t>({ 7, 64, 272, 513, 1024 });
+  }
+  
   // Sanity check
   if (!compare_clblas_ && !compare_cblas_) {
     throw std::runtime_error("Invalid configuration: no reference to test against");
@@ -78,7 +83,7 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   // Creates test input data. Adds a 'canary' region to detect buffer overflows
   x_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
   y_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
-  if (clblast::GlobalTestOption::isConvGemm) {
+  if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
     a_source_.resize(max_batch_count * max_channel * max_mat * max_mat + max_offset + kCanarySize);
     b_source_.resize(max_numKernels * max_channel * max_kernelSize * max_kernelSize + max_offset + kCanarySize);
     c_source_.resize(max_batch_count * max_numKernels * max_mat * max_mat + max_offset + kCanarySize);
