@@ -61,6 +61,8 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
 
   if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kXgemm) {
     kMatrixDims = std::vector<size_t>({ 7, 64, 272, 513, 1024 });
+  } else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
+    kMatrixDims = std::vector<size_t>({ 120, 244 });
   }
   
   // Sanity check
@@ -79,6 +81,7 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   const auto max_channel = *std::max_element(kChannelValues.begin(), kChannelValues.end());
   const auto max_numKernels = *std::max_element(kNumKernels.begin(), kNumKernels.end());
   const auto max_kernelSize = *std::max_element(kKernelSizes.begin(), kKernelSizes.end());
+  const auto max_padSize = *std::max_element(kPadSizes.begin(), kPadSizes.end());
 
   // Creates test input data. Adds a 'canary' region to detect buffer overflows
   x_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
@@ -86,7 +89,7 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
     a_source_.resize(max_batch_count * max_channel * max_mat * max_mat + max_offset + kCanarySize);
     b_source_.resize(max_numKernels * max_channel * max_kernelSize * max_kernelSize + max_offset + kCanarySize);
-    c_source_.resize(max_batch_count * max_numKernels * max_mat * max_mat + max_offset + kCanarySize);
+    c_source_.resize(max_batch_count * max_numKernels * (max_mat + 2*max_padSize)*(max_mat + 2*max_padSize) + max_offset + kCanarySize);
   } else {
     a_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
     b_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
@@ -226,7 +229,8 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       for (auto id2=size_t{0}; id2<get_id2_(args); ++id2) {
         auto index = get_index_(args, id1, id2);
         if (!TestSimilarity(result1[index], result2[index])) {
-          if (l2error >= kErrorMarginL2) { errors++; }
+          if (l2error >= kErrorMarginL2) { errors++; //}
+          std::cout << std::endl << GetOptionsString(args); goto error1; }
           if (verbose_) {
             if (get_id2_(args) == 1) { std::cout << std::endl << "   Error at index " << id1 << ": "; }
             else { std::cout << std::endl << "   Error at " << id1 << "," << id2 << ": "; }
@@ -252,7 +256,7 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
         }
       }
     }
-
+error1:
 
     // Report the results
     if (verbose_ && errors > 0) {
