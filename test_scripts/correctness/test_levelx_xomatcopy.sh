@@ -1,2 +1,2 @@
 #!/bin/sh
-./clblast_test_xomatcopy
+../../build/clblast_test_xomatcopy
