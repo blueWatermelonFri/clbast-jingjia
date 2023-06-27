@@ -73,6 +73,10 @@ R"(
   #define PADTRA_PAD 0    // Padding of the local memory to avoid bank-conflicts
 #endif
 
+#ifndef PADTRA_SHUFFLE
+  #define PADTRA_SHUFFLE 1    //They might be 'shuffled' around to distribute work in a different way over workgroups, breaking memory-bank dependencies.
+#endif
+
 // =================================================================================================
 #if defined(ROUTINE_INVERT) || defined(ROUTINE_TRSM)
 

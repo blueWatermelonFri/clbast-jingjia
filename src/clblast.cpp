@@ -2181,7 +2181,7 @@ StatusCode Omatcopy(const Layout layout, const Transpose a_transpose,
                     cl_command_queue* queue, cl_event* event) {
   try {
     auto queue_cpp = Queue(*queue);
-    auto routine = Xomatcopy<T>(queue_cpp, event);
+    auto routine = Xomatcopyopt<T>(queue_cpp, event);
     routine.DoOmatcopy(layout, a_transpose,
                        m, n,
                        alpha,
