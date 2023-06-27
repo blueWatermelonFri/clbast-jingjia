@@ -101,7 +101,7 @@ class TestXomatcopy {
   static size_t GetSizeB(const Arguments<T> &args) {
     const auto b_rotated = (args.layout == Layout::kColMajor && args.a_transpose != Transpose::kNo) ||
                            (args.layout == Layout::kRowMajor && args.a_transpose == Transpose::kNo);
-    const auto b_two = (b_rotated) ? args.n : args.m;
+    const auto b_two = (b_rotated) ? args.m : args.n;
     return b_two * args.b_ld + args.b_offset;
   }
 
