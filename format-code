@@ -1,0 +1,11 @@
+      
+#!/bin/bash
+# all .c .h .cpp .cxx to tmpfile
+tmpfile=`mktemp needformatedXXX`
+find . -name '*.[ch][px][px]' >> ${tmpfile}
+while read -r _key
+    do
+	echo "ClangFormat[${_key}]"
+        clang-format -i  ${_key}
+    done < ${tmpfile}
+rm -rf ${tmpfile}

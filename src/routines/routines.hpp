@@ -1,8 +1,9 @@
 
 // =================================================================================================
-// This file is part of the CLBlast project. The project is licensed under Apache Version 2.0. This
-// project loosely follows the Google C++ styleguide and uses a tab-size of two spaces and a max-
-// width of 100 characters per line.
+// This file is part of the CLBlast project. The project is licensed under
+// Apache Version 2.0. This project loosely follows the Google C++ styleguide
+// and uses a tab-size of two spaces and a max- width of 100 characters per
+// line.
 //
 // Author(s):
 //   Cedric Nugteren <www.cedricnugteren.nl>
@@ -24,11 +25,11 @@
 #include "routines/level1/xdotc.hpp"
 #include "routines/level1/xnrm2.hpp"
 #include "routines/level1/xasum.hpp"
-#include "routines/level1/xsum.hpp" // non-BLAS routine
+#include "routines/level1/xsum.hpp"	 // non-BLAS routine
 #include "routines/level1/xamax.hpp"
-#include "routines/level1/xamin.hpp" // non-BLAS routine
-#include "routines/level1/xmax.hpp" // non-BLAS routine
-#include "routines/level1/xmin.hpp" // non-BLAS routine
+#include "routines/level1/xamin.hpp"  // non-BLAS routine
+#include "routines/level1/xmax.hpp"	  // non-BLAS routine
+#include "routines/level1/xmin.hpp"	  // non-BLAS routine
 
 // BLAS level-2 includes
 #include "routines/level2/xgemv.hpp"

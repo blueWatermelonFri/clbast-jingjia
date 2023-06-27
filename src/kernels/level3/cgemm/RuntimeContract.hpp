@@ -21,7 +21,8 @@ struct SourceLocationSupport {
 
 	const char *FormatMsg(const char *kind);
 	const char *FormatMsgWith(const char *kind, const char *content);
-	SourceLocationSupport(const std::source_location loc = std::source_location::current());
+	SourceLocationSupport(
+		const std::source_location loc = std::source_location::current());
 };
 #else
 struct SourceLocationSupport {
@@ -41,7 +42,8 @@ class RuntimeContract : SourceLocationSupport {
 
 public:
 #if defined(__cpp_lib_source_location)
-	RuntimeContract(const std::source_location loc = std::source_location::current());
+	RuntimeContract(
+		const std::source_location loc = std::source_location::current());
 #else
 	RuntimeContract();
 #endif
@@ -55,8 +57,6 @@ public:
 	}
 
 	std::string FormatPattern(const char *pat) { return std::string(pat); }
-
-
 
 	[[noreturn]] void Error();
 	// void Error(const char *pat...);
@@ -76,7 +76,8 @@ public:
 	template <class... Args>
 	void ErrorIf(bool enable, const char *pat, Args... args)
 	{
-		if (enable) Error(pat, args...);
+		if (enable)
+			Error(pat, args...);
 	}
 
 	bool Assert(bool cond);
@@ -144,7 +145,7 @@ public:
 	}
 
 	template <class T, class S>
-	T* EnsureDynType(S val)
+	T *EnsureDynType(S val)
 	{
 		auto cast = dynamic_cast<T *>(val);
 		Assert(cast, "dynamic cast failed.");
@@ -176,19 +177,22 @@ public:
 	template <class VType, class KType, class JType>
 	VType EnsureExpect(VType &&val, KType &&eval, JType &&expect)
 	{
-		Assert(eval == expect, "[ENSURE-EXPECT] evaluated value expectation not met.");
+		Assert(eval == expect,
+			   "[ENSURE-EXPECT] evaluated value expectation not met.");
 		return val;
 	}
 
 	template <class VType, class KType, class... FmtArgs>
-	VType EnsureExpectFmt(VType &&val, KType &&expect, const char *fmt, FmtArgs &&...args)
+	VType EnsureExpectFmt(VType &&val, KType &&expect, const char *fmt,
+						  FmtArgs &&...args)
 	{
 		Assert(val == expect, fmt, args...);
 		return val;
 	}
 
 	template <class VType, class KType, class JType, class... FmtArgs>
-	VType EnsureExpectEvalFmt(VType &&val, KType &&eval, JType &&expect, const char *fmt, FmtArgs &&...args)
+	VType EnsureExpectEvalFmt(VType &&val, KType &&eval, JType &&expect,
+							  const char *fmt, FmtArgs &&...args)
 	{
 		Assert(eval == expect, fmt, args...);
 		return val;
@@ -231,7 +235,8 @@ public:
 	template <class VType>
 	VType EnumValueOutOfRange(VType &&v, const char *eclass = nullptr)
 	{
-		Error("value [%d] is not within enum range [%s].", static_cast<int>(v), eclass ? eclass : "unspecified");
+		Error("value [%d] is not within enum range [%s].", static_cast<int>(v),
+			  eclass ? eclass : "unspecified");
 	}
 };
 }  // namespace utility

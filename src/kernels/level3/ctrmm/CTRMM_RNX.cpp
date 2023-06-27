@@ -11,57 +11,63 @@ namespace {
 static size_t CeilDiv(size_t a, size_t b) { return (a + b - 1) / b; }
 
 class CTRMM_RNX : public virtual ICTRMMKernel {
+	virtual const char *GetKernelNameByArg(const size_t m, const size_t n,
+										   const size_t lda, const size_t ldb,
+										   const size_t off_a,
+										   const size_t off_b)
+	{
+		const auto blocked_m = (m % GetBlockingDx()) == 0;
+		const auto blocked_n = (n % GetBlockingDy()) == 0;
+		const auto vec_lda = (lda % 2 == 0);
+		const auto vec_ldb = (ldb % 2 == 0);
+		const auto mnk_blocked = blocked_m && blocked_n;
+		const auto vec_ldx = vec_lda && vec_ldb;
 
-  virtual const char *GetKernelNameByArg(const size_t m, const size_t n,
-                                         const size_t lda, const size_t ldb,
-                                         const size_t off_a,
-                                         const size_t off_b) {
-    const auto blocked_m = (m % GetBlockingDx()) == 0;
-    const auto blocked_n = (n % GetBlockingDy()) == 0;
-    const auto vec_lda = (lda % 2 == 0);
-    const auto vec_ldb = (ldb % 2 == 0);
-    const auto mnk_blocked = blocked_m && blocked_n;
-    const auto vec_ldx = vec_lda && vec_ldb;
+		if (off_a > 0 || off_b > 0)
+			return nullptr;
 
-    if (off_a > 0 || off_b > 0)
-      return nullptr;
+		if (mnk_blocked && vec_ldx) {
+			return KER_ALIGNED_PACKED_BLOCKED;
+		} else {
+			return KER_NORMAL;
+		}
+	}
 
-    if (mnk_blocked && vec_ldx) {
-      return KER_ALIGNED_PACKED_BLOCKED;
-    } else {
-      return KER_NORMAL;
-    }
-  }
+	virtual std::array<size_t, 3> GetBlockCount(const size_t m, const size_t n)
+	{
+		RuntimeContract rtc;
+		rtc.Assert(m > 0 && n > 0, "invalid [m,n,k = %ld,%ld]", m, n);
+		return {CeilDiv(m, this->GetBlockingDx()),	// kernel itself loop by m
+				1,	// CeilDiv(n, this->GetBlockingDy()),
+				1};
+	}
+	virtual std::array<size_t, 3> GetBlockDim(const size_t m, const size_t n)
+	{
+		RuntimeContract rtc;
+		rtc.Assert(m > 0 && n > 0, "invalid [m,n,k = %ld,%ld]", m, n);
+		return {this->GetThreadingDx(), this->GetThreadingDy(), 1};
+	}
+	virtual std::array<size_t, 3> GetGlobalDim(const size_t m, const size_t n)
+	{
+		auto block_dim = GetBlockDim(m, n);
+		auto block_count = GetBlockCount(m, n);
+		return {block_dim[0] * block_count[0], block_dim[1] * block_count[1],
+				1};
+	}
 
-  virtual std::array<size_t, 3> GetBlockCount(const size_t m, const size_t n) {
-    RuntimeContract rtc;
-    rtc.Assert(m > 0 && n > 0, "invalid [m,n,k = %ld,%ld]", m, n);
-    return {CeilDiv(m, this->GetBlockingDx()), // kernel itself loop by m
-            1, // CeilDiv(n, this->GetBlockingDy()),
-            1};
-  }
-  virtual std::array<size_t, 3> GetBlockDim(const size_t m, const size_t n) {
-    RuntimeContract rtc;
-    rtc.Assert(m > 0 && n > 0, "invalid [m,n,k = %ld,%ld]", m, n);
-    return {this->GetThreadingDx(), this->GetThreadingDy(), 1};
-  }
-  virtual std::array<size_t, 3> GetGlobalDim(const size_t m, const size_t n) {
-    auto block_dim = GetBlockDim(m, n);
-    auto block_count = GetBlockCount(m, n);
-    return {block_dim[0] * block_count[0], block_dim[1] * block_count[1], 1};
-  }
-
-  virtual size_t GetBlockingDx() { return CTRMM_RNX_LBSizeDX; }
-  virtual size_t GetBlockingDy() { return CTRMM_RNX_LBSizeDY; }
-  virtual size_t GetThreadingDx() { return CTRMM_RNX_LThreadX; }
-  virtual size_t GetThreadingDy() { return CTRMM_RNX_LThreadY; }
-  virtual const char *GetCLSource() { return CTRMM_RNX_Source; }
+	virtual size_t GetBlockingDx() { return CTRMM_RNX_LBSizeDX; }
+	virtual size_t GetBlockingDy() { return CTRMM_RNX_LBSizeDY; }
+	virtual size_t GetThreadingDx() { return CTRMM_RNX_LThreadX; }
+	virtual size_t GetThreadingDy() { return CTRMM_RNX_LThreadY; }
+	virtual const char *GetCLSource() { return CTRMM_RNX_Source; }
 };
 
-} // namespace
+}  // namespace
 
-template <> ICTRMMKernel &ICTRMMKernel::GetKernel<false, Transpose::kNo>() {
-  static CTRMM_RNX RNX_ker;
+template <>
+ICTRMMKernel &ICTRMMKernel::GetKernel<false, Transpose::kNo>()
+{
+	static CTRMM_RNX RNX_ker;
 
-  return RNX_ker;
+	return RNX_ker;
 }

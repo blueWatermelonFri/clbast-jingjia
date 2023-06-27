@@ -68,8 +68,6 @@ RuntimeContract::RuntimeContract(const std::source_location loc)
 RuntimeContract::RuntimeContract() : SourceLocationSupport() {}
 #endif
 
-
-
 void RuntimeContract::Error() { throw std::runtime_error(FormatMsg("ERROR")); }
 
 void RuntimeContract::ErrorIf(bool ena)
@@ -78,7 +76,6 @@ void RuntimeContract::ErrorIf(bool ena)
 		throw std::runtime_error(FormatMsg("ERROR"));
 	}
 }
-
 
 void RuntimeContract::ErrorMsg(const char *msg)
 {
@@ -107,8 +104,5 @@ bool RuntimeContract::AssertIf(bool enable, bool cond)
 		return true;
 	}
 }
-
-
-
 
 char RuntimeContract::FmtBuffer[RuntimeContract::MaxFmtLength];
