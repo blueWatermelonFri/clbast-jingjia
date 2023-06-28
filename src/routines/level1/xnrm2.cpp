@@ -54,7 +54,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
   if(optimization) {
     switch(Routine::precision_) {
       case Precision::kHalf:
-        if(n >= opt_size) {//16K;
+        if(n >= opt_size && !(x_offset&0xF)) {//16K;
           kernel_names = {"Xnrm2_VEC16", "Xnrm2Epilogue_WARP"};
           kernel_param = {256, 32};
         } else {
@@ -62,7 +62,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
         }
         break;
       case Precision::kSingle:     
-        if(n >= opt_size) {//16K;
+        if(n >= opt_size && !(x_offset&0x7)) {//16K;
           kernel_names = {"Xnrm2_VEC8", "Xnrm2Epilogue_WARP"};
           kernel_param = {512, 32};
         } else {
@@ -70,7 +70,7 @@ void Xnrm2<T>::DoNrm2(const size_t n,
         }
         break;
       case Precision::kComplexSingle:
-        if(n >= opt_size) {//16K;
+        if(n >= opt_size && !(x_offset&0x3)) {//16K;
           kernel_names = {"Xnrm2_VEC4", "Xnrm2Epilogue_WARP"};
           kernel_param = {512, 32};
         } else {

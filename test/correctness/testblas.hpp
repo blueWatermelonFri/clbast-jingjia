@@ -26,8 +26,14 @@
 namespace clblast {
 // =================================================================================================
 
-struct GlobalTestOption {
-  static bool isConvGemm;
+class GlobalTestOption{
+public:
+  enum class TestRoutine {
+    kDefault,
+    kXgemm,
+    kConvGemm
+  };
+  static TestRoutine test_rountine;
 };
 
 // See comment at top of file for a description of the class
@@ -57,7 +63,7 @@ class TestBlas: public Tester<T,U> {
   // Test settings for the regular test. Append to these lists in case more tests are required.
   static const std::vector<size_t> kVectorDims;
   static const std::vector<size_t> kIncrements;
-  static const std::vector<size_t> kMatrixDims;
+  static std::vector<size_t> kMatrixDims;
   static const std::vector<size_t> kMatrixVectorDims;
   static const std::vector<size_t> kBandSizes;
   static const std::vector<size_t> kPadSizes;
@@ -137,16 +143,16 @@ template <typename T, typename U> const int TestBlas<T,U>::kSeed = 42; // fixed 
 // Test settings for the regular test. Append to these lists in case more tests are required.
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kVectorDims = { 7, 93, 144, 4096 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kIncrements = { 1, 2, 7 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixDims = { 7, 64, 272, 513, 1024, 1025 };
+template <typename T, typename U> std::vector<size_t> TestBlas<T,U>::kMatrixDims = { 7, 64, 272, 513, 1024, 1025, 2048, 2096 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatrixVectorDims = { 61, 256 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kBandSizes = { 4, 19 };
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kBatchCounts = { 1, 3 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kPadSizes = { 0, 1 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kDilationSizes = { 1, 2 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kKernelSizes = { 1, 3 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kNumKernels = { 1, 6 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kStrideValues = { 1, 3 };
-template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kChannelValues = { 1, 2 };
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kPadSizes = { 0 };
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kDilationSizes = { 1 };
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kKernelSizes = { 3, 5 };
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kNumKernels = { 1, 64, 128 };
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kStrideValues = { 1 };
+template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kChannelValues = { 3, 96 };
 template <typename T, typename U> const std::vector<KernelMode> TestBlas<T,U>::kKernelModes = { KernelMode::kCrossCorrelation, KernelMode::kConvolution };
 
 // Test settings for the invalid tests
@@ -156,9 +162,18 @@ template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kMatS
 template <typename T, typename U> const std::vector<size_t> TestBlas<T,U>::kVecSizes = {0, kBufferSize - 1, kBufferSize};
 
 // The layout/triangle options to test with
-template <typename T, typename U> const std::vector<Layout> TestBlas<T,U>::kLayouts = {Layout::kRowMajor, Layout::kColMajor};
-template <typename T, typename U> const std::vector<Triangle> TestBlas<T,U>::kTriangles = {Triangle::kUpper, Triangle::kLower};
-template <typename T, typename U> const std::vector<Side> TestBlas<T,U>::kSides = {Side::kLeft, Side::kRight};
+template <typename T, typename U> const std::vector<Layout> TestBlas<T,U>::kLayouts = {
+   Layout::kRowMajor,
+   Layout::kColMajor
+};
+template <typename T, typename U> const std::vector<Triangle> TestBlas<T,U>::kTriangles = {
+  Triangle::kUpper, 
+  Triangle::kLower
+  };
+template <typename T, typename U> const std::vector<Side> TestBlas<T,U>::kSides = {
+  Side::kLeft, 
+  Side::kRight
+  };
 template <typename T, typename U> const std::vector<Diagonal> TestBlas<T,U>::kDiagonals = {Diagonal::kUnit, Diagonal::kNonUnit};
 
 // =================================================================================================

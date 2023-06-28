@@ -56,13 +56,13 @@ void Xdot<T>::DoDot(const size_t n,
   if(optimization) {
     switch(Routine::precision_) {
       case Precision::kHalf:
-        if(n >= 33554432) {//32M;
+        if(n >= 33554432 && !(x_offset&0xF) && !(y_offset&0xF)) {//32M;
           kernel_names = {"Xdot_HALF_VEC16", "XdotEpilogue_WARP"};
           kernel_param = {256, 32};
         } else optimization = false;
       break;
       case Precision::kSingle:     
-        if(n >= 2097152) {//2M;
+        if(n >= 2097152 && !(x_offset&0x7) && !(y_offset&0x7)) {//2M;
           kernel_names = {"Xdot_VEC8", "XdotEpilogue_WARP"};
           kernel_param = {512, 32};
         } else if(n >= 16384) {//16K;
@@ -71,7 +71,7 @@ void Xdot<T>::DoDot(const size_t n,
         } else optimization = false;
       break;
       case Precision::kComplexSingle:
-        if(n >= 8388608) {//8M;
+        if(n >= 8388608 && !(x_offset&0x3) && !(y_offset&0x3)) {//8M;
           kernel_names = {"Xdot_VEC4", "XdotEpilogue_WARP"};
           kernel_param = {512, 32};
         } else optimization = false;

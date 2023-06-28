@@ -493,6 +493,9 @@ bool TestSimilarityNear(const T val1, const T val2,
   else if (val1 == 0 || val2 == 0 || difference < error_margin_absolute) {
     return (difference < error_margin_absolute);
   }
+    else if(std::isnan(val2) || std::isnan(val1) || std::isinf(val2) || std::isinf(val1)){
+      return false;
+    }
   // Use relative error
   else {
     const auto absolute_sum = std::fabs(val1) + std::fabs(val2);
