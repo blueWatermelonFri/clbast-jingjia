@@ -229,8 +229,7 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       for (auto id2=size_t{0}; id2<get_id2_(args); ++id2) {
         auto index = get_index_(args, id1, id2);
         if (!TestSimilarity(result1[index], result2[index])) {
-          if (l2error >= kErrorMarginL2) { errors++; //}
-          std::cout << std::endl << GetOptionsString(args); goto error1; }
+          if (l2error >= kErrorMarginL2) { errors++; }
           if (verbose_) {
             if (get_id2_(args) == 1) { std::cout << std::endl << "   Error at index " << id1 << ": "; }
             else { std::cout << std::endl << "   Error at " << id1 << "," << id2 << ": "; }
@@ -243,6 +242,7 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
         }
       }
     }
+    
     // Checks for differences in the 'canary' region to detect buffer overflows
     for (auto canary_id=size_t{0}; canary_id<kCanarySize; ++canary_id) {
       auto index = get_index_(args, get_id1_(args) - 1, get_id2_(args) - 1) + canary_id;
@@ -256,7 +256,6 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
         }
       }
     }
-error1:
 
     // Report the results
     if (verbose_ && errors > 0) {

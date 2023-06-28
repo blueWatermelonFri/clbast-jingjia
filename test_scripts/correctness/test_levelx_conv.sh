@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 
 # Env
-# new driver: undo;
-# export LD_LIBRARY_PATH=/home/zhangyan/mws1225/mws1225-ocl-so/mws1225-ocl-so:$LD_LIBRARY_PATH #旧机器
-export LD_LIBRARY_PATH=/home/jingjia/projects/mws1225-ocl-so/mws1225-ocl-so:$LD_LIBRARY_PATH #新机器
+# export LD_LIBRARY_PATH= # new driver path: mws1225-ocl-so;
+export LD_LIBRARY_PATH=/home/jingjia/projects/mws1225-ocl-so/mws1225-ocl-so:$LD_LIBRARY_PATH #新驱动
 
 # File Locations
 SCRIPT_DIR=$(dirname "$0")
