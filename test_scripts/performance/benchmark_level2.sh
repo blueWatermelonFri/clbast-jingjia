@@ -17,7 +17,7 @@ END=16384
 LAYOUT=101      # 101 (row-major) 102 (col-major)
 PRECISION=32    # 16 (float16) / 32 (float32) / 3232 (float32 complex)
 
-FLAGS="-layout 101 -q -runs 10 -warm_up -cl_event_timer -precision 32"
+FLAGS="-layout $LAYOUT -q -runs 10 -warm_up -cl_event_timer -precision $PRECISION"
 
 echo "Running with flags: \"$FLAGS\""
 
@@ -27,7 +27,12 @@ for((i=$BEGIN;i<=$END;i*=$STEP));
 do 
     for((j=$BEGIN;j<=$END;j*=$STEP));
     do 
-        "$BUILD/$EXE"_xgemv -m $i -n $j -lda $j $FLAGS
+	if [[ $LAYOUT -eq 101 ]]
+	then
+		"$BUILD/$EXE"_xgemv -m $i -n $j -lda $j $FLAGS
+	else
+		"$BUILD/$EXE"_xgemv -m $i -n $j -lda $i $FLAGS
+	fi
         echo "--------------------------------------------------------------------------------------------------------------------------"
     done
 done
@@ -38,7 +43,12 @@ do
     for((j=$BEGIN;j<=$END;j*=$STEP));
     do 
         ((k=(i < j ? i : j)/3))
-        "$BUILD/$EXE"_xgbmv -m $i -n $j -lda $i -ku $k -kl $k $FLAGS
+	if [[ $LAYOUT -eq 101 ]]
+	then
+        	"$BUILD/$EXE"_xgbmv -m $i -n $j -lda $j -ku $k -kl $k $FLAGS
+	else
+        	"$BUILD/$EXE"_xgbmv -m $i -n $j -lda $i -ku $k -kl $k $FLAGS
+	fi
         echo "--------------------------------------------------------------------------------------------------------------------------"
     done
 done
