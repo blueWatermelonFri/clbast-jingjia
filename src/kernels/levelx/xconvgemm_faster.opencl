@@ -2,12 +2,13 @@ R"(
 #define J_WGDW 16                   // Tile-size in dimension o_w
 #define J_WGDH 16                   // Tile-size in dimension o_h
 #define J_WGDP 16                   // Tile-size in dimension patch_size
-#define J_WGDN 64                   // Tile-size in dimension kn
+#define J_WGD_N 64                   // Tile-size in dimension kn
 #define J_WDIMCD 16                 // Threads per workgroup in o_w-dimension
 #define J_HDIMCD 16                 // Threads per workgroup in o_h-dimension
-#define J_WGDM (J_WGDW * J_WGDH)    // 256
-#define J_MWID (J_WGDM / J_WDIMCD)  // 16
-#define J_NWID (J_WGDN / J_HDIMCD)  // 4
+
+#define J_WGD_M (J_WGDW * J_WGDH)    // 256
+#define J_M_WID (J_WGD_M / J_WDIMCD)  // 16
+#define J_N_WID (J_WGD_N / J_HDIMCD)  // 4
 
 __kernel __attribute__((reqd_work_group_size(J_WDIMCD, J_HDIMCD, 1))) void
 XconvgemmNormal_faster(
@@ -31,8 +32,8 @@ XconvgemmNormal_faster(
 
   // local memory: alm + blm;
   // 5120 float = 20KB = 16 KB + 4KB;
-  __local float lm[J_WGDM * J_WGDP + J_WGDP * J_WGDN];
-  const int blm_ptr = J_WGDM * J_WGDP;
+  __local float lm[J_WGD_M * J_WGDP + J_WGDP * J_WGD_N];
+  const int blm_ptr = J_WGD_M * J_WGDP;
 
   const int id_ow = wgrid * J_WGDW + wlid;
   const int id_oh = hgrid * J_WGDH + hlid;
@@ -61,9 +62,9 @@ XconvgemmNormal_faster(
 
     const int idw = -pad_w + kw_id * dilation_w + stride_w * id_ow;
     int idh = -pad_h + kh_id * dilation_h + stride_h * hgrid * J_WGDH;
-    int alm_base = hlid * J_WGDM + wlid;
+    int alm_base = hlid * J_WGD_M + wlid;
     int img_base = idw + input_w * (idh + input_h * c_id) + img_off_batch;
-    for (int _mi = 0; _mi < J_MWID; ++_mi) {
+    for (int _mi = 0; _mi < J_M_WID; ++_mi) {
       if (idw >= 0 && idw < input_w && idh >= 0 && idh < input_h &&
           c_id < channels) {
         lm[alm_base] = imagegm[img_base];
@@ -76,16 +77,16 @@ XconvgemmNormal_faster(
     }
 
     // Kn partition;
-    for (int nwg = 0; nwg < num_kernels; nwg += J_WGDN) {
+    for (int nwg = 0; nwg < num_kernels; nwg += J_WGD_N) {
       // -----------------------------------------------------------------------
       // load b(Kernel): global --> local;
       // DataSz: 64 x 16 (4 KB);
       // Thread: 16 x 16; --> (4 x 1)/thread;
       // Transpose;
       int idn = nwg + wlid;
-      int blm_base = blm_ptr + hlid * J_WGDN + wlid;
+      int blm_base = blm_ptr + hlid * J_WGD_N + wlid;
       int kernel_base = idn * patch_size + idk + kernel_offset;
-      for (int _ni = 0; _ni < J_NWID; ++_ni) {
+      for (int _ni = 0; _ni < J_N_WID; ++_ni) {
         if (idn < num_kernels && idk < patch_size) {
           lm[blm_base] = kernelgm[kernel_base];
         } else {
@@ -98,20 +99,21 @@ XconvgemmNormal_faster(
       barrier(CLK_LOCAL_MEM_FENCE);
 
       // -----------------------------------------------------------------------
-      // calc cpd: 1 pixel * J_WGDN kernel;
+      // calc cpd: 1 pixel * J_WGD_N kernel;
       if (id_ow < output_w && id_oh < output_h) {
         res_base_ki = res_base + num_patches * nwg;
         // int res_base_nwg =id_ow + output_w * id_oh + num_patches * nwg +
         // result_offset_batch;
-        for (int _ni = 0; _ni < J_WGDN; ++_ni) {
+        for (int _ni = 0; _ni < J_WGD_N; ++_ni) {
           if (_ni + nwg >= num_kernels) break;
           alm_base = lid;
           blm_base = blm_ptr + _ni;
           float cpd = 0;
           for (int _ki = 0; _ki < J_WGDP; ++_ki) {
+            if (kwg + _ki >= patch_size) break;
             cpd += lm[alm_base] * lm[blm_base];
-            alm_base += J_WGDM;
-            blm_base += J_WGDN;
+            alm_base += J_WGD_M;
+            blm_base += J_WGD_N;
           }
           resultgm[res_base_ki] += cpd;
           res_base_ki += num_patches;
@@ -145,8 +147,8 @@ XconvgemmFlip_faster(
   const int lid = hlid * J_WDIMCD + wlid;
 
   // local memory: 5120 float = 20KB = 16 KB + 4KB;
-  __local float lm[J_WGDM * J_WGDP + J_WGDP * J_WGDN];
-  const int blm_ptr = J_WGDM * J_WGDP;
+  __local float lm[J_WGD_M * J_WGDP + J_WGDP * J_WGD_N];
+  const int blm_ptr = J_WGD_M * J_WGDP;
 
   const int id_ow = wgrid * J_WGDW + wlid;
   const int id_oh = hgrid * J_WGDH + hlid;
@@ -169,9 +171,9 @@ XconvgemmFlip_faster(
 
     const int idw = -pad_w + kw_id * dilation_w + stride_w * id_ow;
     int idh = -pad_h + kh_id * dilation_h + stride_h * hgrid * J_WGDH;
-    int alm_base = hlid * J_WGDM + wlid;
+    int alm_base = hlid * J_WGD_M + wlid;
     int img_base = idw + input_w * (idh + input_h * c_id) + img_off_batch;
-    for (int _mi = 0; _mi < J_MWID; ++_mi) {
+    for (int _mi = 0; _mi < J_M_WID; ++_mi) {
       if (idw >= 0 && idw < input_w && idh >= 0 && idh < input_h &&
           c_id < channels) {
         lm[alm_base] = imagegm[img_base];
@@ -183,11 +185,11 @@ XconvgemmFlip_faster(
       alm_base += J_WDIMCD;
     }
 
-    for (int nwg = 0; nwg < num_kernels; nwg += J_WGDN) {
+    for (int nwg = 0; nwg < num_kernels; nwg += J_WGD_N) {
       int idn = nwg + wlid;
-      int blm_base = blm_ptr + hlid * J_WGDN + wlid;
+      int blm_base = blm_ptr + hlid * J_WGD_N + wlid;
       int kernel_base = idn * patch_size + idk + kernel_offset;
-      for (int _ni = 0; _ni < J_NWID; ++_ni) {
+      for (int _ni = 0; _ni < J_N_WID; ++_ni) {
         if (idn < num_kernels && idk < patch_size) {
           lm[blm_base] = kernelgm[kernel_base];
         } else {
@@ -201,15 +203,16 @@ XconvgemmFlip_faster(
 
       if (id_ow < output_w && id_oh < output_h) {
         res_base_ki = res_base + num_patches * nwg;
-        for (int _ni = 0; _ni < J_WGDN; ++_ni) {
+        for (int _ni = 0; _ni < J_WGD_N; ++_ni) {
           if (_ni + nwg >= num_kernels) break;
           alm_base = lid;
           blm_base = blm_ptr + _ni;
           float cpd = 0;
           for (int _ki = 0; _ki < J_WGDP; ++_ki) {
+            if (kwg + _ki >= patch_size) break;
             cpd += lm[alm_base] * lm[blm_base];
-            alm_base += J_WGDM;
-            blm_base += J_WGDN;
+            alm_base += J_WGD_M;
+            blm_base += J_WGD_N;
           }
           resultgm[res_base_ki] += cpd;
           res_base_ki += num_patches;

@@ -38,6 +38,10 @@ Xconvgemm<T>::Xconvgemm(Queue &queue, EventPointer event, const std::string &nam
             #include "../../kernels/levelx/xconvgemm_part2.opencl"
             ,
             #include "../../kernels/levelx/xconvgemm_faster.opencl"
+            ,
+            #include "../../kernels/levelx/xconvgemm_common.opencl"
+            #include "../../kernels/levelx/xconvgemm_gemmopt_64.opencl"
+            #include "../../kernels/levelx/xconvgemm_gemmopt_128.opencl"
         }),
     method_(method) {
 }
@@ -215,11 +219,31 @@ void Xconvgemm<float>::DoConvgemm(
     TestMatrixC(num_patches, num_kernels, result_buffer,
                 result_offset + result_stride * batch, num_patches);
   }
-
+  
   // Retrieves the proper XgemmDirect kernel from the compiled binary
-  const std::string kernel_name = (kernel_mode == KernelMode::kConvolution)
-                                      ? "XconvgemmFlip_faster"
-                                      : "XconvgemmNormal_faster";
+  std::string kernel_name;
+  size_t m_ceiled;
+  size_t n_ceiled;
+  if (num_kernels <= 32) {  
+    kernel_name = (kernel_mode == KernelMode::kConvolution) ? 
+      "XconvgemmFlip_faster" : "XconvgemmNormal_faster";
+    const auto J_WGDW = 16;
+    const auto J_WGDH = 16;
+    m_ceiled = 1 + (output_w - 1) / J_WGDW;
+    n_ceiled = 1 + (output_h - 1) / J_WGDH;
+  } else {
+    if (num_kernels <= 64) {
+      kernel_name = (kernel_mode == KernelMode::kConvolution) ? 
+        "XconvgemmFlip_gemmopt_64" : "XconvgemmNormal_gemmopt_64";
+    } else {
+      kernel_name = (kernel_mode == KernelMode::kConvolution) ? 
+      "XconvgemmFlip_gemmopt" : "XconvgemmNormal_gemmopt";
+    }
+    const auto J_WGDM = 128;
+    const auto J_WGDN = 128;
+    m_ceiled = 1 + (num_patches - 1) / J_WGDM;
+    n_ceiled = 1 + (num_kernels - 1) / J_WGDN;
+  }
   auto kernel = Kernel(program_, kernel_name);
 
   // Sets the kernel arguments
@@ -247,13 +271,9 @@ void Xconvgemm<float>::DoConvgemm(
   kernel.SetArgument(21, static_cast<int>(output_h));
   kernel.SetArgument(22, static_cast<int>(output_w));
 
-  // Computes the global and local thread sizes
-  const auto J_WGDW = 16;
-  const auto J_WGDH = 16;
+  // Computes the global and local thread sizes  
   const auto J_WDIMCD = 16;
-  const auto J_HDIMCD = 16;
-  const auto m_ceiled = 1 + (output_w - 1) / J_WGDW;
-  const auto n_ceiled = 1 + (output_h - 1) / J_WGDH;
+  const auto J_HDIMCD = 16;  
   const auto global = std::vector<size_t>{m_ceiled * J_WDIMCD,
                                           n_ceiled * J_HDIMCD, batch_count};
   const auto local = std::vector<size_t>{J_WDIMCD, J_HDIMCD, 1};
