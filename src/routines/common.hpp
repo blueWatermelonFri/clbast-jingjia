@@ -77,33 +77,65 @@ void PadCopyTransposeMatrix(Queue &queue, const Device &device,
   // Determines the right kernel
   auto kernel_name = std::string{};
   auto pad_kernel = false;
-  if (do_transpose) {
-    if (use_fast_kernel &&
-        IsMultiple(src_ld, db["TRA_WPT"]) &&
-        IsMultiple(src_one, db["TRA_WPT"]*db["TRA_DIM"]) &&
-        IsMultiple(src_two, db["TRA_WPT"]*db["TRA_DIM"])) {
-      kernel_name = "TransposeMatrixFast";
+  if(std::is_same<T, float>::value){
+    //printf("float start.....\n");
+    if (do_transpose) {
+      if (use_fast_kernel &&
+          IsMultiple(src_ld, db["TRA_WPT"]) &&
+          IsMultiple(src_one, db["TRA_WPT"]*db["TRA_DIM"]) &&
+          IsMultiple(src_two, db["TRA_WPT"]*db["TRA_DIM"])) {
+        kernel_name = "TransposeMatrixFast";
+      }
+      else {
+        use_fast_kernel = false;
+        pad_kernel = (do_pad || do_conjugate);
+        kernel_name = (pad_kernel) ? "TransposePadMatrix" : "TransposeMatrix";
+      }
     }
     else {
-      use_fast_kernel = false;
-      pad_kernel = (do_pad || do_conjugate);
-      kernel_name = (pad_kernel) ? "TransposePadMatrix" : "TransposeMatrix";
+      if (use_fast_kernel &&
+          IsMultiple(src_ld, db["COPY_VW"]) &&
+          IsMultiple(src_one, db["COPY_VW"]*db["COPY_DIMX"]) &&
+          IsMultiple(src_two, db["COPY_WPT"]*db["COPY_DIMY"])) {
+        kernel_name = "CopyMatrixFast";
+      }
+      else {
+        use_fast_kernel = false;
+        pad_kernel = do_pad;
+        kernel_name = (pad_kernel) ? "CopyPadMatrix" : "CopyMatrix";
+      }
     }
   }
-  else {
-    if (use_fast_kernel &&
-        IsMultiple(src_ld, db["COPY_VW"]) &&
-        IsMultiple(src_one, db["COPY_VW"]*db["COPY_DIMX"]) &&
-        IsMultiple(src_two, db["COPY_WPT"]*db["COPY_DIMY"])) {
-      kernel_name = "CopyMatrixFast";
+  else if((std::is_same<T, half>::value) || (std::is_same<T, float2>::value)){
+    //printf("half and float2 start.....\n");
+    if (do_transpose) {
+      if (use_fast_kernel &&
+          IsMultiple(src_ld, db["TRA_WPT"]) &&
+          IsMultiple(src_one, db["TRA_WPT"]*db["TRA_DIM"]) &&
+          IsMultiple(src_two, db["TRA_WPT"]*db["TRA_DIM"])) {
+        kernel_name = "TransposeMatrixFast_HCF";
+      }
+      else {
+        use_fast_kernel = false;
+        pad_kernel = (do_pad || do_conjugate);
+        kernel_name = (pad_kernel) ? "TransposePadMatrix_HCF" : "TransposeMatrix_HCF";
+      }
     }
     else {
-      use_fast_kernel = false;
-      pad_kernel = do_pad;
-      kernel_name = (pad_kernel) ? "CopyPadMatrix" : "CopyMatrix";
+      if (use_fast_kernel &&
+          IsMultiple(src_ld, db["COPY_VW"]) &&
+          IsMultiple(src_one, db["COPY_VW"]*db["COPY_DIMX"]) &&
+          IsMultiple(src_two, db["COPY_WPT"]*db["COPY_DIMY"])) {
+        kernel_name = "CopyMatrixFast";
+      }
+      else {
+        use_fast_kernel = false;
+        pad_kernel = do_pad;
+        kernel_name = (pad_kernel) ? "CopyPadMatrix" : "CopyMatrix";
+      }
     }
   }
-
+  
   // Retrieves the kernel from the compiled binary
   auto kernel = Kernel(program, kernel_name);
 
