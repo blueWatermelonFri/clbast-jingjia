@@ -18,6 +18,9 @@
 #include "utilities/utilities.hpp"
 #include "test/correctness/testblas.hpp"
 
+
+clblast::GlobalTestOption::TestRoutine clblast::GlobalTestOption::test_rountine = clblast::GlobalTestOption::TestRoutine::kDefault;
+
 namespace clblast {
 // =================================================================================================
 
@@ -25,7 +28,11 @@ namespace clblast {
 template <> const std::vector<Transpose> TestBlas<half,half>::kTransposes = {Transpose::kNo, Transpose::kYes};
 template <> const std::vector<Transpose> TestBlas<float,float>::kTransposes = {Transpose::kNo, Transpose::kYes};
 template <> const std::vector<Transpose> TestBlas<double,double>::kTransposes = {Transpose::kNo, Transpose::kYes};
-template <> const std::vector<Transpose> TestBlas<float2,float2>::kTransposes = {Transpose::kNo, Transpose::kYes, Transpose::kConjugate};
+template <> const std::vector<Transpose> TestBlas<float2,float2>::kTransposes = {
+    Transpose::kNo, 
+    Transpose::kYes, 
+    Transpose::kConjugate
+  };
 template <> const std::vector<Transpose> TestBlas<double2,double2>::kTransposes = {Transpose::kNo, Transpose::kYes, Transpose::kConjugate};
 template <> const std::vector<Transpose> TestBlas<float2,float>::kTransposes = {Transpose::kNo, Transpose::kConjugate};
 template <> const std::vector<Transpose> TestBlas<double2,double>::kTransposes = {Transpose::kNo, Transpose::kConjugate};
@@ -52,6 +59,12 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
     get_id1_(get_id1),
     get_id2_(get_id2) {
 
+  if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kXgemm) {
+    kMatrixDims = std::vector<size_t>({ 7, 64, 272, 513, 1024 });
+  } else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
+    kMatrixDims = std::vector<size_t>({ 120, 244 });
+  }
+  
   // Sanity check
   if (!compare_clblas_ && !compare_cblas_) {
     throw std::runtime_error("Invalid configuration: no reference to test against");
@@ -65,13 +78,23 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   const auto max_matvec = *std::max_element(kMatrixVectorDims.begin(), kMatrixVectorDims.end());
   const auto max_offset = *std::max_element(kOffsets.begin(), kOffsets.end());
   const auto max_batch_count = *std::max_element(kBatchCounts.begin(), kBatchCounts.end());
+  const auto max_channel = *std::max_element(kChannelValues.begin(), kChannelValues.end());
+  const auto max_numKernels = *std::max_element(kNumKernels.begin(), kNumKernels.end());
+  const auto max_kernelSize = *std::max_element(kKernelSizes.begin(), kKernelSizes.end());
+  const auto max_padSize = *std::max_element(kPadSizes.begin(), kPadSizes.end());
 
   // Creates test input data. Adds a 'canary' region to detect buffer overflows
   x_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
   y_source_.resize(max_batch_count * std::max(max_vec, max_matvec)*max_inc + max_offset + kCanarySize);
-  a_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
-  b_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
-  c_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+  if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
+    a_source_.resize(max_batch_count * max_channel * max_mat * max_mat + max_offset + kCanarySize);
+    b_source_.resize(max_numKernels * max_channel * max_kernelSize * max_kernelSize + max_offset + kCanarySize);
+    c_source_.resize(max_batch_count * max_numKernels * (max_mat + 2*max_padSize)*(max_mat + 2*max_padSize) + max_offset + kCanarySize);
+  } else {
+    a_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+    b_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+    c_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_ld, max_matvec) + max_offset + kCanarySize);
+  }
   ap_source_.resize(max_batch_count * std::max(max_mat, max_matvec)*std::max(max_mat, max_matvec) + max_offset + kCanarySize);
   scalar_source_.resize(max_batch_count * std::max(max_mat, max_matvec) + max_offset + kCanarySize);
   std::mt19937 mt(kSeed);
@@ -138,7 +161,8 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       fprintf(stdout, "[CLBlast]");
       std::cout << std::flush;
     }
-    const auto status2 = run_routine_(args, buffers2, queue_);
+    auto event = cl_event{};
+    const auto status2 = run_routine_(args, buffers2, queue_, event);
 
     // Don't continue with CBLAS if there are incorrect parameters
     if (compare_cblas_ && status2 != StatusCode::kSuccess) {
@@ -174,8 +198,8 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       std::cout << std::flush;
     }
     auto status1 = StatusCode::kSuccess;
-    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_); }
-    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_); }
+    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_, event); }
+    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_, event); }
 
     // Tests for equality of the two status codes
     if (verbose_) { fprintf(stdout, " -> "); std::cout << std::flush; }
@@ -218,6 +242,7 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
         }
       }
     }
+    
     // Checks for differences in the 'canary' region to detect buffer overflows
     for (auto canary_id=size_t{0}; canary_id<kCanarySize; ++canary_id) {
       auto index = get_index_(args, get_id1_(args) - 1, get_id2_(args) - 1) + canary_id;
@@ -231,7 +256,6 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
         }
       }
     }
-
 
     // Report the results
     if (verbose_ && errors > 0) {
@@ -288,7 +312,8 @@ void TestBlas<T,U>::TestInvalid(std::vector<Arguments<U>> &test_vector, const st
       fprintf(stdout, "[CLBlast]");
       std::cout << std::flush;
     }
-    const auto status2 = run_routine_(args, buffers2, queue_);
+    auto event = cl_event{};
+    const auto status2 = run_routine_(args, buffers2, queue_, event);
 
     // Runs the reference code
     if (verbose_) {
@@ -297,8 +322,8 @@ void TestBlas<T,U>::TestInvalid(std::vector<Arguments<U>> &test_vector, const st
       std::cout << std::flush;
     }
     auto status1 = StatusCode::kSuccess;
-    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_); }
-    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_); }
+    if (compare_clblas_) { status1 = run_reference1_(args, buffers1, queue_, event); }
+    else if (compare_cblas_) { status1 = run_reference2_(args, buffers1, queue_, event); }
 
     // Tests for equality of the two status codes
     if (verbose_) { fprintf(stdout, " -> "); std::cout << std::flush; }

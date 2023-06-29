@@ -1144,6 +1144,11 @@ StatusCode Trsv(const Layout layout, const Triangle triangle, const Transpose a_
     return StatusCode::kSuccess;
   } catch (...) { return DispatchException(); }
 }
+template StatusCode PUBLIC_API Trsv<half>(const Layout, const Triangle, const Transpose, const Diagonal,
+                                           const size_t,
+                                           const cl_mem, const size_t, const size_t,
+                                           cl_mem, const size_t, const size_t,
+                                           cl_command_queue*, cl_event*);
 template StatusCode PUBLIC_API Trsv<float>(const Layout, const Triangle, const Transpose, const Diagonal,
                                            const size_t,
                                            const cl_mem, const size_t, const size_t,

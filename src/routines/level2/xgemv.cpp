@@ -28,6 +28,7 @@ Xgemv<T>::Xgemv(Queue &queue, EventPointer event, const std::string &name):
     #include "../../kernels/level2/xgemv.opencl"
     #include "../../kernels/level2/xgemv_fast.opencl"
     #include "../../kernels/level2/xtrsv.opencl"
+    #include "../../kernels/level2/xtrsv_fast.cl"
     }) {
 }
 
@@ -116,14 +117,14 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
         kernel_name = "XgemvColFast";
     }
     else {
-        kernel_name = "XgemvCol"; // TODO: profiling non fast version
+        kernel_name = "XgemvCol";
     }
 
     // Choose size
-    if (m_real <= 256)       { WGSX = 4;  WGSY = 64; }
-    else if(m_real <= 1024)  { WGSX = 16; WGSY = 16; }
-    else if(m_real <= 4096)  { WGSX = 32; WGSY = 4;  }
-    else                     { WGSX = 32; WGSY = 1;  }
+    if     (m_real <= 256)   { WGSX =  4; WGSY = 64; }
+    else if(m_real <= 1024)  { WGSX = 32; WGSY =  4; }
+    else if(m_real <= 4096)  { WGSX = 64; WGSY =  1; }
+    else                     { WGSX = 64; WGSY =  1; }
 
     global = std::vector<size_t>{ceilDiv(m_real, VEC_SIZE * WGSX) * WGSX, WGSY};
     local = std::vector<size_t>{WGSX, WGSY};
@@ -137,10 +138,9 @@ void Xgemv<T>::MatVec(const Layout layout, const Transpose a_transpose,
         kernel_name = "XgemvRow";
     }
 
-    WGSX = 0; WGSY = 0;
-    if(m_real <= 256)        { WGSX = 16; WGSY = 16; }
-    else if(m_real <= 1024)  { WGSX = 16; WGSY = 16; }
-    else if(m_real <= 4096)  { WGSX = 32; WGSY = 16; }
+    if     (n_real <= 256)   { WGSX = 16; WGSY = 16; }
+    else if(n_real <= 1024)  { WGSX = 16; WGSY = 16; }
+    else if(n_real <= 4096)  { WGSX = 16; WGSY = 16; }
     else                     { WGSX = 32; WGSY = 16; }
 
     global = std::vector<size_t>{WGSX, ceilDiv(m_real, WGSY) * WGSY};

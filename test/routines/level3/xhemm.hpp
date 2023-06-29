@@ -82,17 +82,16 @@ class TestXhemm {
                           std::vector<T>&, std::vector<T>&) {} // N/A for this routine
 
   // Describes how to run the CLBlast routine
-  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+  static StatusCode RunRoutine(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
     #ifdef OPENCL_API
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = Hemm(args.layout, args.side, args.triangle,
                          args.m, args.n, args.alpha,
                          buffers.a_mat(), args.a_offset, args.a_ld,
                          buffers.b_mat(), args.b_offset, args.b_ld, args.beta,
                          buffers.c_mat(), args.c_offset, args.c_ld,
                          &queue_plain, &event);
-      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); clReleaseEvent(event); }
+      if (status == StatusCode::kSuccess) { clWaitForEvents(1, &event); }
     #elif CUDA_API
       auto status = Hemm(args.layout, args.side, args.triangle,
                          args.m, args.n, args.alpha,
@@ -107,9 +106,8 @@ class TestXhemm {
 
   // Describes how to run the clBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CLBLAS
-    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue) {
+    static StatusCode RunReference1(const Arguments<T> &args, Buffers<T> &buffers, Queue &queue, cl_event &event) {
       auto queue_plain = queue();
-      auto event = cl_event{};
       auto status = clblasXhemm(convertToCLBLAS(args.layout),
                                 convertToCLBLAS(args.side),
                                 convertToCLBLAS(args.triangle),
@@ -125,7 +123,7 @@ class TestXhemm {
 
   // Describes how to run the CPU BLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CBLAS
-    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &) {
+    static StatusCode RunReference2(const Arguments<T> &args, BuffersHost<T> &buffers_host, Queue &, cl_event &event) {
       cblasXhemm(convertToCBLAS(args.layout),
                  convertToCBLAS(args.side),
                  convertToCBLAS(args.triangle),
@@ -139,7 +137,7 @@ class TestXhemm {
 
   // Describes how to run the cuBLAS routine (for correctness/performance comparison)
   #ifdef CLBLAST_REF_CUBLAS
-    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &) {
+    static StatusCode RunReference3(const Arguments<T> &args, BuffersCUDA<T> &buffers, Queue &, cl_event &event) {
       auto status = cublasXhemm(reinterpret_cast<cublasHandle_t>(args.cublas_handle), args.layout,
                                 convertToCUBLAS(args.side),
                                 convertToCUBLAS(args.triangle),

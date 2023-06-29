@@ -80,7 +80,7 @@ void Xamax(const int n,
       if (maxlm[lid + s] > maxlm[lid]) {
         maxlm[lid] = maxlm[lid + s];
         imaxlm[lid] = imaxlm[lid + s];
-      }
+      } 
     }
     barrier(CLK_LOCAL_MEM_FENCE);
   }
@@ -99,28 +99,45 @@ void Xamax(const int n,
 __kernel __attribute__((reqd_work_group_size(WGS2, 1, 1)))
 void XamaxEpilogue(const __global singlereal* restrict maxgm,
                    const __global unsigned int* restrict imaxgm,
-                   __global unsigned int* imax, const int imax_offset) {
+                   __global unsigned int* imax, const int imax_offset, const int x_inc) {
   __local singlereal maxlm[WGS2];
   __local unsigned int imaxlm[WGS2];
   const int lid = get_local_id(0);
 
   // Performs the first step of the reduction while loading the data
-  if (maxgm[lid + WGS2] > maxgm[lid]) {
-    maxlm[lid] = maxgm[lid + WGS2];
-    imaxlm[lid] = imaxgm[lid + WGS2];
-  }
-  else {
-    maxlm[lid] = maxgm[lid];
-    imaxlm[lid] = imaxgm[lid];
+  singlereal a1 = maxgm[lid];
+  singlereal a2 = maxgm[lid + WGS2];
+  unsigned int idx1 = imaxgm[lid];
+  unsigned int idx2 = imaxgm[lid + WGS2];
+  if (a1 >= a2) {
+    if((a1 == a2) && (idx1 > idx2)) {
+      maxlm[lid] = a2;
+      imaxlm[lid] = idx2;
+    } else {
+      maxlm[lid] = a1;
+      imaxlm[lid] = idx1;
+    }
+  } else {
+    maxlm[lid] = a2;
+    imaxlm[lid] = idx2;
   }
   barrier(CLK_LOCAL_MEM_FENCE);
 
   // Performs reduction in local memory
   for (int s=WGS2/2; s>0; s=s>>1) {
     if (lid < s) {
-      if (maxlm[lid + s] > maxlm[lid]) {
-        maxlm[lid] = maxlm[lid + s];
-        imaxlm[lid] = imaxlm[lid + s];
+      a1 = maxlm[lid];
+      idx1 = imaxlm[lid];
+      a2 = maxlm[lid + s];       
+      idx2 = imaxlm[lid + s];
+      if (a2 > a1) {
+        maxlm[lid] = a2;
+        imaxlm[lid] = idx2;
+      } else if(a2 == a1) {
+        if (idx2 < idx1) {
+          maxlm[lid] = a2;
+          imaxlm[lid] = idx2;
+        }
       }
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -128,7 +145,7 @@ void XamaxEpilogue(const __global singlereal* restrict maxgm,
 
   // Stores the final result
   if (lid == 0) {
-    imax[imax_offset] = imaxlm[0];
+    imax[imax_offset] = imaxlm[0] / x_inc;
   }
 }
 

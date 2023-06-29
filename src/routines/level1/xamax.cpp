@@ -51,19 +51,19 @@ void Xamax<T>::DoAmax(const size_t n,
   if(optimization) {
     switch(Routine::precision_) {
       case Precision::kHalf:
-        if(n >= 16384) {//16K;
+        if(n >= 16384 && !(x_offset & 0xF)) {//16K;
           kernel_names = {"Xamax_VEC16", "XamaxEpilogue_WARP"};
           kernel_param = {256, 32};
         } else optimization = false;
         break;
       case Precision::kSingle:     
-        if(n >= 16384) {//16K;
+        if(n >= 16384 && !(x_offset & 0x7)) {//16K;
           kernel_names = {"Xamax_VEC8", "XamaxEpilogue_WARP"};
           kernel_param = {512, 32};
         } else optimization = false;
         break;
       case Precision::kComplexSingle:
-        if(n >= 16384) {//16K;
+        if(n >= 16384 && !(x_offset & 0x7)) {//16K;
           kernel_names = {"Xamax_VEC8", "XamaxEpilogue_WARP"};
           kernel_param = {256, 32};
         } else optimization = false;
@@ -109,6 +109,7 @@ void Xamax<T>::DoAmax(const size_t n,
   kernel2.SetArgument(1, temp_buffer2());
   kernel2.SetArgument(2, imax_buffer());
   kernel2.SetArgument(3, static_cast<int>(imax_offset));
+  kernel2.SetArgument(4, static_cast<int>(x_inc));
 
   // Launches the epilogue kernel
   auto global2 = std::vector<size_t>{kernel_param[1]};

@@ -117,30 +117,108 @@ __kernel __attribute__((reqd_work_group_size(WGS4, 1, 1)))
 void XamaxEpilogue_WARP(
     const __global singlereal* restrict maxgm,
     const __global unsigned int* restrict imaxgm,
-    __global unsigned int* imax, const int imax_offset) {
+    __global unsigned int* imax, const int imax_offset, const int x_inc) {
   __local singlereal lm[WGS4];
   __local unsigned int ilm[WGS4];
   const int lid = get_local_id(0);
 
   // Performs the first step of the reduction while loading the data
-  if (maxgm[lid + WGS4] > maxgm[lid]) {
-    lm[lid] = maxgm[lid + WGS4];
-    ilm[lid] = imaxgm[lid + WGS4];
+  singlereal a1 = maxgm[lid];
+  singlereal a2 = maxgm[lid + WGS4];
+  unsigned int idx1 = imaxgm[lid];
+  unsigned int idx2 = imaxgm[lid + WGS4];
+  if (a1 >= a2) {
+    if((a1 == a2) && (idx1 > idx2)) {
+      lm[lid] = a2;
+      ilm[lid] = idx2;
+    } else {
+      lm[lid] = a1;
+      ilm[lid] = idx1;
+    }
   } else {
-    lm[lid] = maxgm[lid];
-    ilm[lid] = imaxgm[lid];
+    lm[lid] = a2;
+    ilm[lid] = idx2;
   }
-
+  // #define CmpIdx(v1,v2,idx1,idx2) v1<v2?v1=v2,idx1=idx2:true
   // Performs reduction in local memory with one warp;
-  if(lid < 16) CmpIdx(lm[lid], lm[lid+16], ilm[lid], ilm[lid+16]);
-  if(lid < 8)  CmpIdx(lm[lid], lm[lid+8], ilm[lid], ilm[lid+8]);
-  if(lid < 4)  CmpIdx(lm[lid], lm[lid+4], ilm[lid], ilm[lid+4]);
-  if(lid < 2)  CmpIdx(lm[lid], lm[lid+2], ilm[lid], ilm[lid+2]);
+  if(lid < 16) { //CmpIdx(lm[lid], lm[lid+16], ilm[lid], ilm[lid+16]);
+    a1 = lm[lid];
+    idx1 = ilm[lid];
+    a2 = lm[lid+16];
+    idx2 = ilm[lid+16];
+    if (a2 > a1) {
+      lm[lid] = a2;
+      ilm[lid] = idx2;
+    } else if(a2 == a1) {
+      if (idx2 < idx1) {
+        lm[lid] = a2;
+        ilm[lid] = idx2;
+      }
+    }
+  }
+  if(lid < 8)  { //CmpIdx(lm[lid], lm[lid+8], ilm[lid], ilm[lid+8]);
+    a1 = lm[lid];
+    idx1 = ilm[lid];
+    a2 = lm[lid+8];
+    idx2 = ilm[lid+8];
+    if (a2 > a1) {
+      lm[lid] = a2;
+      ilm[lid] = idx2;
+    } else if(a2 == a1) {
+      if (idx2 < idx1) {
+        lm[lid] = a2;
+        ilm[lid] = idx2;
+      }
+    }
+  }
+  if(lid < 4)  { //CmpIdx(lm[lid], lm[lid+4], ilm[lid], ilm[lid+4]);
+    a1 = lm[lid];
+    idx1 = ilm[lid];
+    a2 = lm[lid+4];
+    idx2 = ilm[lid+4];
+    if (a2 > a1) {
+      lm[lid] = a2;
+      ilm[lid] = idx2;
+    } else if(a2 == a1) {
+      if (idx2 < idx1) {
+        lm[lid] = a2;
+        ilm[lid] = idx2;
+      }
+    }
+  }
+  if(lid < 2)  { //CmpIdx(lm[lid], lm[lid+2], ilm[lid], ilm[lid+2]);
+    a1 = lm[lid];
+    idx1 = ilm[lid];
+    a2 = lm[lid+2];
+    idx2 = ilm[lid+2];
+    if (a2 > a1) {
+      lm[lid] = a2;
+      ilm[lid] = idx2;
+    } else if(a2 == a1) {
+      if (idx2 < idx1) {
+        lm[lid] = a2;
+        ilm[lid] = idx2;
+      }
+    }
+  }
 
   // Stores the final result
   if (lid == 0) {
     CmpIdx(lm[0], lm[1], ilm[0], ilm[1]);
-    imax[imax_offset] = ilm[0];
+    a1 = lm[0];
+    idx1 = ilm[0];
+    a2 = lm[1];
+    idx2 = ilm[1];
+    if (a2 > a1) {
+      // lm[0] = a2;
+      ilm[0] = idx2;
+    } else if(a2 == a1) {
+      if (idx2 < idx1) {
+        // lm[0] = a2;
+        ilm[0] = idx2;
+      }
+    }
+    imax[imax_offset] = ilm[0] / x_inc;
   }
 }
 

@@ -36,6 +36,12 @@ Xconvgemm<T>::Xconvgemm(Queue &queue, EventPointer event, const std::string &nam
             , // separated in multiple parts to prevent C1091 in MSVC 2013
             #include "../../kernels/levelx/xconvgemm_part1.opencl"
             #include "../../kernels/levelx/xconvgemm_part2.opencl"
+            ,
+            #include "../../kernels/levelx/xconvgemm_faster.opencl"
+            ,
+            #include "../../kernels/levelx/xconvgemm_common.opencl"
+            #include "../../kernels/levelx/xconvgemm_gemmopt_64.opencl"
+            #include "../../kernels/levelx/xconvgemm_gemmopt_128.opencl"
         }),
     method_(method) {
 }
@@ -166,6 +172,111 @@ void Xconvgemm<T>::DoConvgemm(const KernelMode kernel_mode,
       batch_count
   };
   const auto local = std::vector<size_t>{db_["MDIMCD"], db_["NDIMCD"], 1};
+
+  // Launches the kernel
+  RunKernel(kernel, queue_, device_, global, local, event_);
+}
+
+template <>
+void Xconvgemm<float>::DoConvgemm(
+    const KernelMode kernel_mode, const size_t channels, const size_t height,
+    const size_t width, const size_t kernel_h, const size_t kernel_w,
+    const size_t pad_h, const size_t pad_w, const size_t stride_h,
+    const size_t stride_w, const size_t dilation_h, const size_t dilation_w,
+    const size_t num_kernels, const size_t batch_count,
+    const Buffer<float> &im_buffer, const size_t im_offset,
+    const Buffer<float> &kernel_buffer, const size_t kernel_offset,
+    const Buffer<float> &result_buffer, const size_t result_offset) {
+  // Tests for a valid batch count
+  if (batch_count == 0) {
+    throw BLASError(StatusCode::kInvalidBatchCount);
+  }
+
+  // Makes sure all dimensions are larger than zero
+  if ((channels == 0) || (height == 0) || (width == 0) || (num_kernels == 0)) {
+    throw BLASError(StatusCode::kInvalidDimension);
+  }
+
+  // Sets the output height and width
+  const auto size_h = height + 2 * pad_h;
+  const auto padding_h = dilation_h * (kernel_h - 1) + 1;
+  const auto output_h =
+      (size_h >= padding_h) ? (size_h - padding_h) / stride_h + 1 : 1;
+  const auto size_w = width + 2 * pad_w;
+  const auto padding_w = dilation_w * (kernel_w - 1) + 1;
+  const auto output_w =
+      (size_w >= padding_w) ? (size_w - padding_w) / stride_w + 1 : 1;
+
+  // Sets other useful variables
+  const auto patch_size = kernel_h * kernel_w * channels;
+  const auto num_patches = output_h * output_w;
+
+  // Tests the matrices for validity
+  const auto result_stride = num_kernels * output_h * output_w;
+  TestMatrixB(patch_size, num_kernels, kernel_buffer, kernel_offset,
+              patch_size);
+  for (auto batch = size_t{0}; batch < batch_count; ++batch) {
+    TestMatrixC(num_patches, num_kernels, result_buffer,
+                result_offset + result_stride * batch, num_patches);
+  }
+  
+  // Retrieves the proper XgemmDirect kernel from the compiled binary
+  std::string kernel_name;
+  size_t m_ceiled;
+  size_t n_ceiled;
+  if (num_kernels <= 32) {  
+    kernel_name = (kernel_mode == KernelMode::kConvolution) ? 
+      "XconvgemmFlip_faster" : "XconvgemmNormal_faster";
+    const auto J_WGDW = 16;
+    const auto J_WGDH = 16;
+    m_ceiled = 1 + (output_w - 1) / J_WGDW;
+    n_ceiled = 1 + (output_h - 1) / J_WGDH;
+  } else {
+    if (num_kernels <= 64) {
+      kernel_name = (kernel_mode == KernelMode::kConvolution) ? 
+        "XconvgemmFlip_gemmopt_64" : "XconvgemmNormal_gemmopt_64";
+    } else {
+      kernel_name = (kernel_mode == KernelMode::kConvolution) ? 
+      "XconvgemmFlip_gemmopt" : "XconvgemmNormal_gemmopt";
+    }
+    const auto J_WGDM = 128;
+    const auto J_WGDN = 128;
+    m_ceiled = 1 + (num_patches - 1) / J_WGDM;
+    n_ceiled = 1 + (num_kernels - 1) / J_WGDN;
+  }
+  auto kernel = Kernel(program_, kernel_name);
+
+  // Sets the kernel arguments
+  kernel.SetArgument(0, static_cast<int>(num_patches));
+  kernel.SetArgument(1, static_cast<int>(num_kernels));
+  kernel.SetArgument(2, static_cast<int>(patch_size));
+  kernel.SetArgument(3, kernel_buffer());
+  kernel.SetArgument(4, static_cast<int>(kernel_offset));
+  kernel.SetArgument(5, result_buffer());
+  kernel.SetArgument(6, static_cast<int>(result_offset));
+  kernel.SetArgument(7, static_cast<int>(result_stride));
+  kernel.SetArgument(8, im_buffer());
+  kernel.SetArgument(9, static_cast<int>(im_offset));
+  kernel.SetArgument(10, static_cast<int>(height));
+  kernel.SetArgument(11, static_cast<int>(width));
+  kernel.SetArgument(12, static_cast<int>(channels));
+  kernel.SetArgument(13, static_cast<int>(kernel_h));
+  kernel.SetArgument(14, static_cast<int>(kernel_w));
+  kernel.SetArgument(15, static_cast<int>(pad_h));
+  kernel.SetArgument(16, static_cast<int>(pad_w));
+  kernel.SetArgument(17, static_cast<int>(stride_h));
+  kernel.SetArgument(18, static_cast<int>(stride_w));
+  kernel.SetArgument(19, static_cast<int>(dilation_h));
+  kernel.SetArgument(20, static_cast<int>(dilation_w));
+  kernel.SetArgument(21, static_cast<int>(output_h));
+  kernel.SetArgument(22, static_cast<int>(output_w));
+
+  // Computes the global and local thread sizes  
+  const auto J_WDIMCD = 16;
+  const auto J_HDIMCD = 16;  
+  const auto global = std::vector<size_t>{m_ceiled * J_WDIMCD,
+                                          n_ceiled * J_HDIMCD, batch_count};
+  const auto local = std::vector<size_t>{J_WDIMCD, J_HDIMCD, 1};
 
   // Launches the kernel
   RunKernel(kernel, queue_, device_, global, local, event_);
