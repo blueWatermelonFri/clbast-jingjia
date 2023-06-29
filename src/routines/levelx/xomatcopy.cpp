@@ -130,7 +130,7 @@ void Xomatcopyopt<T>::DoOmatcopy(const Layout layout, const Transpose a_transpos
   TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
 
   auto emptyEventList = std::vector<Event>();
-  PadCopyTransposeMatrix(queue_, device_, db_, event_, emptyEventList,
+  PadCopyTransposeMatrix_Matcopy(queue_, device_, db_, event_, emptyEventList,
                          a_one, a_two, a_ld, a_offset, a_buffer,
                          b_one, b_two, b_ld, b_offset, b_buffer,
                          alpha, program_, false, transpose, conjugate);
