@@ -1,2 +1,2 @@
 #!/bin/sh
-./clblast_test_xtrsm 
+./../../build/clblast_client_xtrsm
