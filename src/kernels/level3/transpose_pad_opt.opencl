@@ -418,7 +418,7 @@ INLINE_FUNC void _TransposeMatrix_HCF(LOCAL_PTR real* tile,
                                   __global real* dest,
                                   const real alpha,
                                   const int upper, const int lower,
-                                  const int diagonal_imag_zero) {
+                                  const int diagonal_imag_zero, LOCAL_PTR real* LM) {
 
     const int gid0 = get_group_id(0);
   #if PADTRA_SHUFFLE == 1
@@ -439,12 +439,35 @@ INLINE_FUNC void _TransposeMatrix_HCF(LOCAL_PTR real* tile,
       const int id_src_two = (gid0*PADTRA_WPT + _w_one) * PADTRA_TILE + get_local_id(1);
 
       // Loads data into the local memory if the thread IDs are within bounds of the source matrix.
-      if ((id_src_one < src_one) && (id_src_two < src_two)) {
-        real value = src[id_src_two*src_ld + id_src_one + src_offset];
-        const int tile_id0 = get_local_id(0)*PADTRA_WPT + _w_one;
-        const int tile_id1 = get_local_id(1)*PADTRA_WPT + _w_two;
-        tile[tile_id1 * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD) + tile_id0] = value;
+      // Otherwise, set the local memory value to zero.
+      real value;
+      SetToZero(value);
+      if (id_src_two < src_two && id_src_one < src_one) {
+        value = src[id_src_two*src_ld + id_src_one + src_offset];
       }
+
+      const int lm_one = get_local_id(0)*PADTRA_WPT + _w_two;
+      const int lm_two = get_local_id(1)*PADTRA_WPT + _w_one;
+      LM[lm_two*(PADTRA_WPT*PADTRA_TILE + PADTRA_PAD) + lm_one] = value;
+    }
+  }
+
+  // Synchronizes all threads in a workgroup
+  barrier(CLK_LOCAL_MEM_FENCE);
+
+
+  // Loop over the work per thread
+  #pragma unroll
+  for (int _w_one = 0; _w_one < PADTRA_WPT; _w_one += 1) {
+    #pragma unroll
+    for (int _w_two = 0; _w_two < PADTRA_WPT; _w_two += 1) {
+      const int lm_one = get_local_id(0)*PADTRA_WPT + _w_two;
+      const int lm_two = get_local_id(1)*PADTRA_WPT + _w_one;
+
+      const int tile_id0 = get_local_id(0)*PADTRA_WPT + _w_one;
+      const int tile_id1 = get_local_id(1)*PADTRA_WPT + _w_two;
+
+      tile[tile_id1 * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD) + tile_id0] = LM[lm_two*(PADTRA_WPT*PADTRA_TILE + PADTRA_PAD) + lm_one];
     }
   }
 
@@ -499,9 +522,10 @@ void TransposeMatrix_HCF(const int src_one, const int src_two,
                      const int diagonal_imag_zero) {
   const real alpha = GetRealArg(arg_alpha);
   __local real tile[(PADTRA_WPT*PADTRA_TILE) * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD)];
+  __local real LM[(PADTRA_WPT*PADTRA_TILE) * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD)];
   _TransposeMatrix_HCF(tile, src_one, src_two, src_ld, src_offset, src,
                    dest_one, dest_two, dest_ld, dest_offset, dest,
-                   alpha, upper, lower, diagonal_imag_zero);
+                   alpha, upper, lower, diagonal_imag_zero, LM);
 }
 
 // =================================================================================================
@@ -548,9 +572,10 @@ void TransposeMatrixBatched_HCF(const int src_one, const int src_two,
   const int dest_offset = dest_offsets[batch];
   real alpha; SetToOne(alpha);
   __local real tile[(PADTRA_WPT*PADTRA_TILE) * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD)];
+  __local real LM[(PADTRA_WPT*PADTRA_TILE) * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD)];
   _TransposeMatrix_HCF(tile, src_one, src_two, src_ld, src_offset, src,
                    dest_one, dest_two, dest_ld, dest_offset, dest,
-                   alpha, 0, 0, 0);
+                   alpha, 0, 0, 0, LM);
 }
 
 #endif
@@ -598,9 +623,10 @@ void TransposeMatrixStridedBatched_HCF(const int src_one, const int src_two,
   const int dest_offset_batch = dest_offset + dest_stride * batch;
   real alpha; SetToOne(alpha);
   __local real tile[(PADTRA_WPT*PADTRA_TILE) * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD)];
+  __local real LM[(PADTRA_WPT*PADTRA_TILE) * (PADTRA_WPT*PADTRA_TILE + PADTRA_PAD)];
   _TransposeMatrix_HCF(tile, src_one, src_two, src_ld, src_offset_batch, src,
                    dest_one, dest_two, dest_ld, dest_offset_batch, dest,
-                   alpha, 0, 0, 0);
+                   alpha, 0, 0, 0, LM);
 }
 
 #endif

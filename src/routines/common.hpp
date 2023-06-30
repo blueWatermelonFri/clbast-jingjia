@@ -183,7 +183,6 @@ void PadCopyTransposeMatrix(Queue &queue, const Device &device,
 
 template <typename T>
 void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
-                            const Databases &db,
                             EventPointer event, const std::vector<Event> &waitForEvents,
                             const size_t src_one, const size_t src_two,
                             const size_t src_ld, const size_t src_offset,
@@ -205,13 +204,21 @@ void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
   // Determines the right kernel
   auto kernel_name = std::string{};
   auto pad_kernel = false;
+  size_t TRA_DIM, TRA_PAD, TRA_SHUFFLE, TRA_WPT;
+  size_t PADTRA_PAD, PADTRA_TILE, PADTRA_WPT;
+  size_t COPY_DIMX, COPY_DIMY, COPY_VW, COPY_WPT;
+  size_t PAD_DIMX, PAD_DIMY, PAD_WPTX, PAD_WPTY;
+
   if(std::is_same<T, float>::value){
-    //printf("float start.....\n");
+    TRA_DIM=16, TRA_PAD=2, TRA_SHUFFLE=1, TRA_WPT=4;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=2;
+    COPY_DIMX=8, COPY_DIMY=4, COPY_VW=1, COPY_WPT=1;
+    PAD_DIMX=32, PAD_DIMY=4, PAD_WPTX=2, PAD_WPTY=1;
     if (do_transpose) {
       if (use_fast_kernel &&
-          IsMultiple(src_ld, db["TRA_WPT"]) &&
-          IsMultiple(src_one, db["TRA_WPT"]*db["TRA_DIM"]) &&
-          IsMultiple(src_two, db["TRA_WPT"]*db["TRA_DIM"])) {
+          IsMultiple(src_ld, TRA_WPT) &&
+          IsMultiple(src_one, TRA_WPT*TRA_DIM) &&
+          IsMultiple(src_two, TRA_WPT*TRA_DIM)) {
         kernel_name = "TransposeMatrixFast";
       }
       else {
@@ -222,9 +229,9 @@ void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
     }
     else {
       if (use_fast_kernel &&
-          IsMultiple(src_ld, db["COPY_VW"]) &&
-          IsMultiple(src_one, db["COPY_VW"]*db["COPY_DIMX"]) &&
-          IsMultiple(src_two, db["COPY_WPT"]*db["COPY_DIMY"])) {
+          IsMultiple(src_ld, COPY_VW) &&
+          IsMultiple(src_one, COPY_VW*COPY_DIMX) &&
+          IsMultiple(src_two, COPY_WPT*COPY_DIMY)) {
         kernel_name = "CopyMatrixFast";
       }
       else {
@@ -235,12 +242,23 @@ void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
     }
   }
   else if((std::is_same<T, half>::value) || (std::is_same<T, float2>::value)){
-    //printf("half and float2 start.....\n");
+    if(std::is_same<T, half>::value){
+      TRA_DIM=16, TRA_PAD=1, TRA_SHUFFLE=1, TRA_WPT=4;
+      PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=2;
+      COPY_DIMX=16, COPY_DIMY=16, COPY_VW=2, COPY_WPT=1;
+      PAD_DIMX=32, PAD_DIMY=8, PAD_WPTX=4, PAD_WPTY=1;
+    }
+    else{
+      TRA_DIM=16, TRA_PAD=0, TRA_SHUFFLE=1, TRA_WPT=2;
+      PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=1;
+      COPY_DIMX=32, COPY_DIMY=32, COPY_VW=2, COPY_WPT=4;
+      PAD_DIMX=32, PAD_DIMY=16, PAD_WPTX=1, PAD_WPTY=1;
+    }
     if (do_transpose) {
       if (use_fast_kernel &&
-          IsMultiple(src_ld, db["TRA_WPT"]) &&
-          IsMultiple(src_one, db["TRA_WPT"]*db["TRA_DIM"]) &&
-          IsMultiple(src_two, db["TRA_WPT"]*db["TRA_DIM"])) {
+          IsMultiple(src_ld, TRA_WPT) &&
+          IsMultiple(src_one, TRA_WPT*TRA_DIM) &&
+          IsMultiple(src_two, TRA_WPT*TRA_DIM)) {
         kernel_name = "TransposeMatrixFast_HCF";
       }
       else {
@@ -251,9 +269,9 @@ void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
     }
     else {
       if (use_fast_kernel &&
-          IsMultiple(src_ld, db["COPY_VW"]) &&
-          IsMultiple(src_one, db["COPY_VW"]*db["COPY_DIMX"]) &&
-          IsMultiple(src_two, db["COPY_WPT"]*db["COPY_DIMY"])) {
+          IsMultiple(src_ld, COPY_VW) &&
+          IsMultiple(src_one, COPY_VW*COPY_DIMX) &&
+          IsMultiple(src_two, COPY_WPT*COPY_DIMY)) {
         kernel_name = "CopyMatrixFast";
       }
       else {
@@ -263,7 +281,6 @@ void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
       }
     }
   }
-  
   // Retrieves the kernel from the compiled binary
   auto kernel = Kernel(program, kernel_name);
 
@@ -301,36 +318,36 @@ void PadCopyTransposeMatrix_Matcopy(Queue &queue, const Device &device,
   if (do_transpose) {
     if (use_fast_kernel) {
       const auto global = std::vector<size_t>{
-        dest_one / db["TRA_WPT"],
-        dest_two / db["TRA_WPT"]
+        dest_one / TRA_WPT,
+        dest_two / TRA_WPT
       };
-      const auto local = std::vector<size_t>{db["TRA_DIM"], db["TRA_DIM"]};
+      const auto local = std::vector<size_t>{TRA_DIM, TRA_DIM};
       RunKernel(kernel, queue, device, global, local, event, waitForEvents);
     }
     else {
       const auto global = std::vector<size_t>{
-        Ceil(CeilDiv(dest_one, db["PADTRA_WPT"]), db["PADTRA_TILE"]),
-        Ceil(CeilDiv(dest_two, db["PADTRA_WPT"]), db["PADTRA_TILE"])
+        Ceil(CeilDiv(dest_one, PADTRA_WPT), PADTRA_TILE),
+        Ceil(CeilDiv(dest_two, PADTRA_WPT), PADTRA_TILE)
       };
-      const auto local = std::vector<size_t>{db["PADTRA_TILE"], db["PADTRA_TILE"]};
+      const auto local = std::vector<size_t>{PADTRA_TILE, PADTRA_TILE};
       RunKernel(kernel, queue, device, global, local, event, waitForEvents);
     }
   }
   else {
     if (use_fast_kernel) {
       const auto global = std::vector<size_t>{
-        dest_one / db["COPY_VW"],
-        dest_two / db["COPY_WPT"]
+        dest_one / COPY_VW,
+        dest_two / COPY_WPT
       };
-      const auto local = std::vector<size_t>{db["COPY_DIMX"], db["COPY_DIMY"]};
+      const auto local = std::vector<size_t>{COPY_DIMX, COPY_DIMY};
       RunKernel(kernel, queue, device, global, local, event, waitForEvents);
     }
     else {
       const auto global = std::vector<size_t>{
-        Ceil(CeilDiv(dest_one, db["PAD_WPTX"]), db["PAD_DIMX"]),
-        Ceil(CeilDiv(dest_two, db["PAD_WPTY"]), db["PAD_DIMY"])
+        Ceil(CeilDiv(dest_one, PAD_WPTX), PAD_DIMX),
+        Ceil(CeilDiv(dest_two, PAD_WPTY), PAD_DIMY)
       };
-      const auto local = std::vector<size_t>{db["PAD_DIMX"], db["PAD_DIMY"]};
+      const auto local = std::vector<size_t>{PAD_DIMX, PAD_DIMY};
       RunKernel(kernel, queue, device, global, local, event, waitForEvents);
     }
   }
@@ -400,6 +417,101 @@ void PadCopyTransposeMatrixBatched(Queue &queue, const Device &device,
   }
 }
 
+
+// Batched version of the above
+template <typename T>
+void PadCopyTransposeMatrixBatched_Matcopy(Queue &queue, const Device &device,
+                                   EventPointer event, const std::vector<Event> &waitForEvents,
+                                   const size_t src_one, const size_t src_two,
+                                   const size_t src_ld, const Buffer<int> &src_offsets,
+                                   const Buffer<T> &src,
+                                   const size_t dest_one, const size_t dest_two,
+                                   const size_t dest_ld, const Buffer<int> &dest_offsets,
+                                   const Buffer<T> &dest,
+                                   const std::shared_ptr<Program> program, const bool do_pad,
+                                   const bool do_transpose, const bool do_conjugate,
+                                   const size_t batch_count) {
+
+  // Determines the right kernel
+  auto kernel_name = std::string{};
+  size_t TRA_DIM, TRA_PAD, TRA_SHUFFLE, TRA_WPT;
+  size_t PADTRA_PAD, PADTRA_TILE, PADTRA_WPT;
+  size_t COPY_DIMX, COPY_DIMY, COPY_VW, COPY_WPT;
+  size_t PAD_DIMX, PAD_DIMY, PAD_WPTX, PAD_WPTY;
+  if(std::is_same<T, float>::value){
+    TRA_DIM=16, TRA_PAD=2, TRA_SHUFFLE=1, TRA_WPT=4;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=2;
+    COPY_DIMX=8, COPY_DIMY=4, COPY_VW=1, COPY_WPT=1;
+    PAD_DIMX=32, PAD_DIMY=4, PAD_WPTX=2, PAD_WPTY=1;
+    if (do_transpose) {
+    kernel_name = (do_pad) ? "TransposePadMatrixBatched" : "TransposeMatrixBatched";
+    }
+    else {
+      kernel_name = (do_pad) ? "CopyPadMatrixBatched" : "CopyMatrixBatched";
+    }
+  }
+  else if((std::is_same<T, half>::value) || (std::is_same<T, float2>::value)){
+  if(std::is_same<T, half>::value){
+    TRA_DIM=16, TRA_PAD=1, TRA_SHUFFLE=1, TRA_WPT=4;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=2;
+    COPY_DIMX=16, COPY_DIMY=16, COPY_VW=2, COPY_WPT=1;
+    PAD_DIMX=32, PAD_DIMY=8, PAD_WPTX=4, PAD_WPTY=1;
+  }
+  else{
+    TRA_DIM=16, TRA_PAD=0, TRA_SHUFFLE=1, TRA_WPT=2;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=1;
+    COPY_DIMX=32, COPY_DIMY=32, COPY_VW=2, COPY_WPT=4;
+    PAD_DIMX=32, PAD_DIMY=16, PAD_WPTX=1, PAD_WPTY=1;
+  }
+    if (do_transpose) {
+    kernel_name = (do_pad) ? "TransposePadMatrixBatched_HCF" : "TransposeMatrixBatched_HCF";
+    }
+    else {
+      kernel_name = (do_pad) ? "CopyPadMatrixBatched" : "CopyMatrixBatched";
+    }
+  }
+
+
+  // Retrieves the kernel from the compiled binary
+  auto kernel = Kernel(program, kernel_name);
+
+  // Sets the kernel arguments
+  kernel.SetArgument(0, static_cast<int>(src_one));
+  kernel.SetArgument(1, static_cast<int>(src_two));
+  kernel.SetArgument(2, static_cast<int>(src_ld));
+  kernel.SetArgument(3, src_offsets());
+  kernel.SetArgument(4, src());
+  kernel.SetArgument(5, static_cast<int>(dest_one));
+  kernel.SetArgument(6, static_cast<int>(dest_two));
+  kernel.SetArgument(7, static_cast<int>(dest_ld));
+  kernel.SetArgument(8, dest_offsets());
+  kernel.SetArgument(9, dest());
+  if (do_pad) {
+    kernel.SetArgument(10, static_cast<int>(do_conjugate));
+  }
+
+  // Launches the kernel and returns the error code. Uses global and local thread sizes based on
+  // parameters in the database.
+  if (do_transpose) {
+    const auto global = std::vector<size_t>{
+      Ceil(CeilDiv(dest_one, PADTRA_WPT), PADTRA_TILE),
+      Ceil(CeilDiv(dest_two, PADTRA_WPT), PADTRA_TILE),
+      batch_count
+    };
+    const auto local = std::vector<size_t>{PADTRA_TILE, PADTRA_TILE, 1};
+    RunKernel(kernel, queue, device, global, local, event, waitForEvents);
+  }
+  else {
+    const auto global = std::vector<size_t>{
+      Ceil(CeilDiv(dest_one, PAD_WPTX), PAD_DIMX),
+      Ceil(CeilDiv(dest_two, PAD_WPTY), PAD_DIMY),
+      batch_count
+    };
+    const auto local = std::vector<size_t>{PAD_DIMX, PAD_DIMY, 1};
+    RunKernel(kernel, queue, device, global, local, event, waitForEvents);
+  }
+}
+
 // Batched version of the above
 template <typename T>
 void PadCopyTransposeMatrixStridedBatched(Queue &queue, const Device &device,
@@ -465,6 +577,104 @@ void PadCopyTransposeMatrixStridedBatched(Queue &queue, const Device &device,
     RunKernel(kernel, queue, device, global, local, event, waitForEvents);
   }
 }
+
+
+
+
+template <typename T>
+void PadCopyTransposeMatrixStridedBatched_Matcopy(Queue &queue, const Device &device,
+                                          EventPointer event, const std::vector<Event> &waitForEvents,
+                                          const size_t src_one, const size_t src_two,
+                                          const size_t src_ld, const size_t src_offset,
+                                          const size_t src_stride, const Buffer<T> &src,
+                                          const size_t dest_one, const size_t dest_two,
+                                          const size_t dest_ld, const size_t dest_offset,
+                                          const size_t dest_stride, const Buffer<T> &dest,
+                                          const std::shared_ptr<Program> program, const bool do_pad,
+                                          const bool do_transpose, const bool do_conjugate,
+                                          const size_t batch_count) {
+
+  // Determines the right kernel
+  auto kernel_name = std::string{};
+  size_t TRA_DIM, TRA_PAD, TRA_SHUFFLE, TRA_WPT;
+  size_t PADTRA_PAD, PADTRA_TILE, PADTRA_WPT;
+  size_t COPY_DIMX, COPY_DIMY, COPY_VW, COPY_WPT;
+  size_t PAD_DIMX, PAD_DIMY, PAD_WPTX, PAD_WPTY;
+  if(std::is_same<T, float>::value){
+    TRA_DIM=16, TRA_PAD=2, TRA_SHUFFLE=1, TRA_WPT=4;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=2;
+    COPY_DIMX=8, COPY_DIMY=4, COPY_VW=1, COPY_WPT=1;
+    PAD_DIMX=32, PAD_DIMY=4, PAD_WPTX=2, PAD_WPTY=1;
+    if (do_transpose) {
+      kernel_name = (do_pad) ? "TransposePadMatrixStridedBatched" : "TransposeMatrixStridedBatched";
+    }
+    else {
+      kernel_name = (do_pad) ? "CopyPadMatrixStridedBatched" : "CopyMatrixStridedBatched";
+    }
+  }
+  else if((std::is_same<T, half>::value) || (std::is_same<T, float2>::value)){
+  if(std::is_same<T, half>::value){
+    TRA_DIM=16, TRA_PAD=1, TRA_SHUFFLE=1, TRA_WPT=4;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=2;
+    COPY_DIMX=16, COPY_DIMY=16, COPY_VW=2, COPY_WPT=1;
+    PAD_DIMX=32, PAD_DIMY=8, PAD_WPTX=4, PAD_WPTY=1;
+  }
+  else{
+    TRA_DIM=16, TRA_PAD=0, TRA_SHUFFLE=1, TRA_WPT=2;
+    PADTRA_PAD=1, PADTRA_TILE=32, PADTRA_WPT=1;
+    COPY_DIMX=32, COPY_DIMY=32, COPY_VW=2, COPY_WPT=4;
+    PAD_DIMX=32, PAD_DIMY=16, PAD_WPTX=1, PAD_WPTY=1;
+  }
+    if (do_transpose) {
+      kernel_name = (do_pad) ? "TransposePadMatrixStridedBatched_HCF" : "TransposeMatrixStridedBatched_HCF";
+    }
+    else {
+      kernel_name = (do_pad) ? "CopyPadMatrixStridedBatched" : "CopyMatrixStridedBatched";
+    }
+  }
+  // Retrieves the kernel from the compiled binary
+  auto kernel = Kernel(program, kernel_name);
+
+  // Sets the kernel arguments
+  kernel.SetArgument(0, static_cast<int>(src_one));
+  kernel.SetArgument(1, static_cast<int>(src_two));
+  kernel.SetArgument(2, static_cast<int>(src_ld));
+  kernel.SetArgument(3, static_cast<int>(src_offset));
+  kernel.SetArgument(4, static_cast<int>(src_stride));
+  kernel.SetArgument(5, src());
+  kernel.SetArgument(6, static_cast<int>(dest_one));
+  kernel.SetArgument(7, static_cast<int>(dest_two));
+  kernel.SetArgument(8, static_cast<int>(dest_ld));
+  kernel.SetArgument(9, static_cast<int>(dest_offset));
+  kernel.SetArgument(10, static_cast<int>(dest_stride));
+  kernel.SetArgument(11, dest());
+  if (do_pad) {
+    kernel.SetArgument(12, static_cast<int>(do_conjugate));
+  }
+
+  // Launches the kernel and returns the error code. Uses global and local thread sizes based on
+  // parameters in the database.
+  if (do_transpose) {
+    const auto global = std::vector<size_t>{
+        Ceil(CeilDiv(dest_one, PADTRA_WPT), PADTRA_TILE),
+        Ceil(CeilDiv(dest_two, PADTRA_WPT), PADTRA_TILE),
+        batch_count
+    };
+    const auto local = std::vector<size_t>{PADTRA_TILE, PADTRA_TILE, 1};
+    RunKernel(kernel, queue, device, global, local, event, waitForEvents);
+  }
+  else {
+    const auto global = std::vector<size_t>{
+        Ceil(CeilDiv(dest_one, PAD_WPTX), PAD_DIMX),
+        Ceil(CeilDiv(dest_two, PAD_WPTY), PAD_DIMY),
+        batch_count
+    };
+    const auto local = std::vector<size_t>{PAD_DIMX, PAD_DIMY, 1};
+    RunKernel(kernel, queue, device, global, local, event, waitForEvents);
+  }
+}
+
+
 
 // =================================================================================================
 } // namespace clblast

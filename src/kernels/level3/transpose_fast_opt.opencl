@@ -29,6 +29,8 @@ void TransposeMatrixFast(const int ld,
                          __global realT* dest,
                          const real_arg arg_alpha) {
   const real alpha = GetRealArg(arg_alpha);
+  //if(get_local_id(0)==0 && get_local_id(1)==0) printf("TRA_D %d\n",TRA_DIM);
+
 
   // Sets the group identifiers. They might be 'shuffled' around to distribute work in a different
   // way over workgroups, breaking memory-bank dependencies.
@@ -41,7 +43,7 @@ void TransposeMatrixFast(const int ld,
 
   // Local memory to store a tile of the matrix (for coalescing)
   __local realT tile[TRA_WPT*TRA_DIM][TRA_DIM + TRA_PAD];
-
+  
   // Loops over the work per thread
   #pragma unroll
   for (int _w_one = 0; _w_one < TRA_WPT; _w_one += 1) {

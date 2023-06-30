@@ -184,18 +184,18 @@ const DatabaseEntry TransposeComplexSingle = {
         } },
       }
     },
-    { // JINGJIA GPUs
-      kDeviceTypeGPU, "Jingjia Micro", {
-        { "default", {
-          { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-          { kDeviceNameDefault                                        , Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-        } },
-        { "Jingjia OpenCL Device JM9230.6304.0130", {
-          { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-          { kDeviceNameDefault                                        , Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-        } },
-      }
-    },
+    // { // JINGJIA GPUs
+    //   kDeviceTypeGPU, "Jingjia Micro", {
+    //     { "default", {
+    //       { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    //       { kDeviceNameDefault                                        , Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    //     } },
+    //     { "Jingjia OpenCL Device JM9230.6304.0130", {
+    //       { Name{"Jingjia OpenCL Device JM9230.6304.0130            "}, Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    //       { kDeviceNameDefault                                        , Params{ 16, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+    //     } },
+    //   }
+    // },
     { // Default
       kDeviceTypeAll, "default", {
         { "default", {

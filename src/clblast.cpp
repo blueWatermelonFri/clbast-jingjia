@@ -2181,7 +2181,40 @@ StatusCode Omatcopy(const Layout layout, const Transpose a_transpose,
                     cl_command_queue* queue, cl_event* event) {
   try {
     auto queue_cpp = Queue(*queue);
-    auto routine = Xomatcopyopt<T>(queue_cpp, event);
+    std::string clBlast_build_option = "CLBLAST_BUILD_OPTIONS";
+    std::string option_str = "";
+    if(std::is_same<T, float>::value){
+      option_str +=" -D TRA_DIM=16 -D TRA_PAD=2 -D TRA_SHUFFLE=1 -D TRA_WPT=4";// 
+      option_str +=" -D PADTRA_PAD=1 -D PADTRA_TILE=32 -D PADTRA_WPT=2";
+      option_str +=" -D COPY_DIMX=8 -D COPY_DIMY=4 -D COPY_VW=1 -D COPY_WPT=1";
+      option_str +=" -D PAD_DIMX=32 -D PAD_DIMY=4 -D PAD_WPTX=2 -D PAD_WPTY=1 ";
+      
+    }
+    else if(std::is_same<T, half>::value){
+      option_str +="-D TRA_DIM=16  -D TRA_PAD=1  -D TRA_SHUFFLE=1  -D TRA_WPT=4";
+      option_str +=" -D PADTRA_PAD=1  -D PADTRA_TILE=32  -D PADTRA_WPT=2";
+      option_str +=" -D COPY_DIMX=16 -D COPY_DIMY=16 -D COPY_VW=2 -D COPY_WPT=1";
+      option_str +=" -D PAD_DIMX=32 -D PAD_DIMY=8 -D PAD_WPTX=4 -D PAD_WPTY=1 ";
+    }
+    else if(std::is_same<T, float2>::value){
+      option_str +="-D TRA_DIM=16  -D TRA_PAD=0  -D TRA_SHUFFLE=1 -D TRA_WPT=2";
+      option_str +=" -D PADTRA_PAD=1  -D PADTRA_TILE=32  -D PADTRA_WPT=1";
+      option_str +=" -D COPY_DIMX=32 -D COPY_DIMY=32 -D COPY_VW=2 -D COPY_WPT=4";
+      option_str +=" -D PAD_DIMX=32 -D PAD_DIMY=16 -D PAD_WPTX=1 -D PAD_WPTY=1 ";
+    }    
+    //printf("%s\n",option_str.c_str());
+    setenv(clBlast_build_option.c_str(), option_str.c_str(), 1);
+    auto routine =
+        Xomatcopyopt<T>(option_str.c_str(), queue_cpp, event,
+                       std::string("xomatcopy"), {}, PrecisionValue<T>(), {},
+                       {
+                          #include "./kernels/level3/level3.opencl"
+                          #include "./kernels/level3/copy_fast_opt.opencl"
+                          #include "./kernels/level3/copy_pad_opt.opencl"
+                          #include "./kernels/level3/transpose_fast_opt.opencl"
+                          #include "./kernels/level3/transpose_pad_opt.opencl"
+                       });
+
     routine.DoOmatcopy(layout, a_transpose,
                        m, n,
                        alpha,
