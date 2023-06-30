@@ -12,7 +12,7 @@
 // =================================================================================================
 
 #ifndef CLBLAST_ROUTINES_XOMATCOPY_H_
-#define CLBLAST_ROUTINES_XOMATCOPY_H_
+  #define CLBLAST_ROUTINES_XOMATCOPY_H_
 
 #include "routine.hpp"
 
@@ -37,17 +37,49 @@ class Xomatcopy: public Routine {
 
 
 template <typename T>
-class Xomatcopyopt: public Routine {
- public:
-
+class Xomatcopyopt {
+public:
   // Constructor
-  Xomatcopyopt(Queue &queue, EventPointer event, const std::string &name = "OMATCOPY");
+    Xomatcopyopt(const char *_option_str, Queue &queue, EventPointer event,
+          const std::string &name, const std::vector<std::string> &kernel_names,
+          const Precision precision,
+          const std::vector<database::DatabaseEntry> &userDatabase,
+          std::initializer_list<const char *> source);
+
 
   // Templated-precision implementation of the routine
   void DoOmatcopy(const Layout layout, const Transpose a_transpose,
                   const size_t m, const size_t n, const T alpha,
                   const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
                   const Buffer<T> &b_buffer, const size_t b_offset, const size_t b_ld);
+
+protected:
+  static void InitDatabase(
+      const Device &device, const std::vector<std::string> &kernel_names,
+      const Precision precision,
+      const std::vector<database::DatabaseEntry> &userDatabase, Databases &db);
+  // moved implementation to cpp, no longer exposed to public domain.
+
+  const Precision precision_;
+
+  // The routine's name and the corresponding kernels
+  const std::string routine_name_;
+  const std::vector<std::string> kernel_names_;
+
+  // The OpenCL objects, accessible only from derived classes
+  Queue queue_;
+  EventPointer event_;
+  const Context context_;
+  const Device device_;
+
+  // Compiled program (either retrieved from cache or compiled in slow path)
+  std::shared_ptr<Program> program_;
+
+  // Connection to the database for all the device-specific parameters
+  Databases db_;
+  std::vector<Event> eventWaitList_;
+
+
 };
 
 
