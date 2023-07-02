@@ -31,7 +31,8 @@ public:
   enum class TestRoutine {
     kDefault,
     kXgemm,
-    kConvGemm
+    kConvGemm,
+    kIm2Col
   };
   static TestRoutine test_rountine;
 };
