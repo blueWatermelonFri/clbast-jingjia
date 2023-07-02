@@ -63,6 +63,8 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
     kMatrixDims = std::vector<size_t>({ 7, 64, 272, 513, 1024 });
   } else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
     kMatrixDims = std::vector<size_t>({ 120, 244 });
+  }else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kIm2Col) {
+    kMatrixDims = std::vector<size_t>({ 7,64, 120, 244});//大规模显存不够会出现挂机 createBuffer failed;
   }
   
   // Sanity check
@@ -139,6 +141,25 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
                   x_source_, y_source_, a_source_, b_source_, c_source_,
                   ap_source_, scalar_source_);
 
+    // Set-up for the reference run
+    auto x_vec1 = Buffer<T>(context_, args.x_size);
+    auto y_vec1 = Buffer<T>(context_, args.y_size);
+    auto a_mat1 = Buffer<T>(context_, args.a_size);
+    auto b_mat1 = Buffer<T>(context_, args.b_size);
+    auto c_mat1 = Buffer<T>(context_, args.c_size);
+    auto ap_mat1 = Buffer<T>(context_, args.ap_size);
+    auto scalar1 = Buffer<T>(context_, args.scalar_size);
+
+    x_vec1.Write(queue_, args.x_size, x_source_);
+    y_vec1.Write(queue_, args.y_size, y_source_);
+    a_mat1.Write(queue_, args.a_size, a_source_);
+    b_mat1.Write(queue_, args.b_size, b_source_);
+    c_mat1.Write(queue_, args.c_size, c_source_);
+    ap_mat1.Write(queue_, args.ap_size, ap_source_);
+    scalar1.Write(queue_, args.scalar_size, scalar_source_);
+    auto buffers1 = Buffers<T>{x_vec1, y_vec1, a_mat1, b_mat1, c_mat1, ap_mat1, scalar1};
+
+
     // Set-up for the CLBlast run
     auto x_vec2 = Buffer<T>(context_, args.x_size);
     auto y_vec2 = Buffer<T>(context_, args.y_size);
@@ -147,13 +168,20 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
     auto c_mat2 = Buffer<T>(context_, args.c_size);
     auto ap_mat2 = Buffer<T>(context_, args.ap_size);
     auto scalar2 = Buffer<T>(context_, args.scalar_size);
-    x_vec2.Write(queue_, args.x_size, x_source_);
-    y_vec2.Write(queue_, args.y_size, y_source_);
-    a_mat2.Write(queue_, args.a_size, a_source_);
-    b_mat2.Write(queue_, args.b_size, b_source_);
-    c_mat2.Write(queue_, args.c_size, c_source_);
-    ap_mat2.Write(queue_, args.ap_size, ap_source_);
-    scalar2.Write(queue_, args.scalar_size, scalar_source_);
+    x_vec1.CopyTo(queue_, args.x_size, x_vec2);
+    y_vec1.CopyTo(queue_, args.y_size, y_vec2);
+    a_mat1.CopyTo(queue_, args.a_size, a_mat2);
+    b_mat1.CopyTo(queue_, args.b_size, b_mat2);
+    c_mat1.CopyTo(queue_, args.c_size, c_mat2);
+    ap_mat1.CopyTo(queue_, args.ap_size, ap_mat2);
+    scalar1.CopyTo(queue_, args.scalar_size, scalar2);
+    // x_vec2.Write(queue_, args.x_size, x_source_);
+    // y_vec2.Write(queue_, args.y_size, y_source_);
+    // a_mat2.Write(queue_, args.a_size, a_source_);
+    // b_mat2.Write(queue_, args.b_size, b_source_);
+    // c_mat2.Write(queue_, args.c_size, c_source_);
+    // ap_mat2.Write(queue_, args.ap_size, ap_source_);
+    // scalar2.Write(queue_, args.scalar_size, scalar_source_);
     auto buffers2 = Buffers<T>{x_vec2, y_vec2, a_mat2, b_mat2, c_mat2, ap_mat2, scalar2};
 
     // Runs CLBlast
@@ -174,22 +202,7 @@ void TestBlas<T,U>::TestRegular(std::vector<Arguments<U>> &test_vector, const st
       continue;
     }
 
-    // Set-up for the reference run
-    auto x_vec1 = Buffer<T>(context_, args.x_size);
-    auto y_vec1 = Buffer<T>(context_, args.y_size);
-    auto a_mat1 = Buffer<T>(context_, args.a_size);
-    auto b_mat1 = Buffer<T>(context_, args.b_size);
-    auto c_mat1 = Buffer<T>(context_, args.c_size);
-    auto ap_mat1 = Buffer<T>(context_, args.ap_size);
-    auto scalar1 = Buffer<T>(context_, args.scalar_size);
-    x_vec1.Write(queue_, args.x_size, x_source_);
-    y_vec1.Write(queue_, args.y_size, y_source_);
-    a_mat1.Write(queue_, args.a_size, a_source_);
-    b_mat1.Write(queue_, args.b_size, b_source_);
-    c_mat1.Write(queue_, args.c_size, c_source_);
-    ap_mat1.Write(queue_, args.ap_size, ap_source_);
-    scalar1.Write(queue_, args.scalar_size, scalar_source_);
-    auto buffers1 = Buffers<T>{x_vec1, y_vec1, a_mat1, b_mat1, c_mat1, ap_mat1, scalar1};
+    
 
     // Runs the reference code
     if (verbose_) {
