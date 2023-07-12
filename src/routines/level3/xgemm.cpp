@@ -418,7 +418,7 @@ namespace clblast
       std::swap(a_transpose_, b_transpose_);
       std::swap(a_conjugate_, b_conjugate_);
     }
-    bool bScalar = !(a_ld_ % 128 == 0 && b_ld_ % 128 == 0 && c_ld % 128 == 0 && m % 128 == 0 && n % 128 == 0 && k % 128 == 0);
+    bool bAligned = !(a_ld_ % 128 == 0 && b_ld_ % 128 == 0 && c_ld % 128 == 0 && m % 128 == 0 && n % 128 == 0 && k % 128 == 0);
     // Selects which version of GEMM to run
     // Run sgemm kernel optimized for JM9200
     std::string kernel_name;
@@ -426,22 +426,22 @@ namespace clblast
     {
       if (b_transpose_ == Transpose::kYes)
       {
-        kernel_name = bScalar ? "sgemm_tt_scalar" : "sgemm_tt";
+        kernel_name = bAligned ? "sgemm_tt_non_aligned" : "sgemm_tt";
       }
       else
       {
-        kernel_name = bScalar ? "sgemm_tn_scalar" : "sgemm_tn";
+        kernel_name = bAligned ? "sgemm_tn_non_aligned" : "sgemm_tn";
       }
     }
     else
     {
       if (b_transpose_ == Transpose::kYes)
       {
-        kernel_name = bScalar ? "sgemm_nt_scalar" : "sgemm_nt";
+        kernel_name = bAligned ? "sgemm_nt_non_aligned" : "sgemm_nt";
       }
       else
       {
-        kernel_name = bScalar ? "sgemm_nn_scalar" : "sgemm_nn";
+        kernel_name = bAligned ? "sgemm_nn_non_aligned" : "sgemm_nn";
       }
     }
     printf("kernel_name:%s\n", kernel_name.c_str());
