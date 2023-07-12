@@ -10,7 +10,7 @@ R"(
 #define BLOCK_SIZE_Y 32
 
 //#define LOCAL_SHUFFLE
-__kernel void sgemm_nn_scalar(const int kSizeM, const int kSizeN, const int kSizeK,
+__kernel void sgemm_nn_non_aligned(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
                            const int a_offset, const int a_ld,
