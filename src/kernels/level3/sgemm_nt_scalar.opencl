@@ -8,7 +8,7 @@ R"(
 #define INTERNAL_BLOCK_SIZE 16
 #define BLOCK_SIZE_X 4
 #define BLOCK_SIZE_Y 32
-__kernel void sgemm_nt_scalar(const int kSizeM, const int kSizeN, const int kSizeK,
+__kernel void sgemm_nt_non_aligned(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
                            const int a_offset, const int a_ld,
