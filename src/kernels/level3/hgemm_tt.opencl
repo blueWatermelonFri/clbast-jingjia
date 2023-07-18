@@ -42,7 +42,7 @@ __kernel void hgemmtt(const int kSizeM, const int kSizeN, const int kSizeK,
     __local half blm[J_H_WGDN * J_H_WGDK * 2];
 
     // Initialize private memory
-    for (int _i = 0; _i < 8; _i++) {
+    for (int _i = 0; _i < 4; _i++) {
         cpd0[_i].x = 0;
         cpd0[_i].y = 0;
         cpd0[_i].z = 0;
@@ -51,6 +51,14 @@ __kernel void hgemmtt(const int kSizeM, const int kSizeN, const int kSizeK,
         cpd1[_i].y = 0;
         cpd1[_i].z = 0;
         cpd1[_i].w = 0;
+        cpd2[_i].x = 0;
+        cpd2[_i].y = 0;
+        cpd2[_i].z = 0;
+        cpd2[_i].w = 0;
+        cpd3[_i].x = 0;
+        cpd3[_i].y = 0;
+        cpd3[_i].z = 0;
+        cpd3[_i].w = 0;
     }
 
     // Loop over K
