@@ -70,6 +70,282 @@ template <typename T>
 Xtrmm<T>::Xtrmm(Queue &queue, EventPointer event, const std::string &name)
     : Xgemm<T>(queue, event, name) {}
 
+// half specialization
+// =================================================================================================
+template <>
+void XtrmmJm<half>::DoTrmm(const Layout layout, const Side side,
+                           const Triangle triangle, const Transpose a_transpose,
+                           const Diagonal diagonal, const size_t m,
+                           const size_t n, const half alpha,
+                           const Buffer<half> &a_buffer, const size_t a_offset,
+                           const size_t a_ld, const Buffer<half> &b_buffer,
+                           const size_t b_offset, const size_t b_ld) {
+  utility::RuntimeContract rtc;
+
+  std::cerr << "XtrmmJm<half>::DoTrmm" << std::endl;
+
+  eventWaitList_.clear();
+
+  /**
+   * @brief Tria
+   *
+   */
+  // Determines which kernel to run based on the layout (the Xgemm kernel
+  // assumes column-major as default) and on whether we are dealing with an
+  // upper or lower triangle of the triangular matrix
+  bool is_upper =
+      ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
+       (triangle == Triangle::kLower && layout == Layout::kRowMajor));
+  // bool is_upper = (triangle == Triangle::kUpper);
+  // auto kernel_name = (is_upper) ? "TriaUpperToSquared" :
+  // "TriaLowerToSquared";
+  auto kernel_name =
+      (is_upper) ? "TriaUpperToSquaredV2" : "TriaLowerToSquaredV2";
+
+  // Determines whether or not the triangular matrix is unit-diagonal
+  auto unit_diagonal = (diagonal == Diagonal::kUnit) ? true : false;
+
+  // Temporary buffer for a copy of the triangular matrix
+  auto k = (side == Side::kLeft) ? m : n;
+  auto temp_triangular = Buffer<half>(context_, k * k);
+
+  // Creates a general matrix from the triangular matrix to be able to run the
+  // regular Xgemm routine afterwards
+  auto kernel = Kernel(program_, kernel_name);
+
+  // Sets the arguments for the triangular-to-squared kernel
+  kernel.SetArgument(0, static_cast<int>(k));
+  kernel.SetArgument(1, static_cast<int>(a_ld));
+  kernel.SetArgument(2, static_cast<int>(a_offset));
+  kernel.SetArgument(3, a_buffer());
+  kernel.SetArgument(4, static_cast<int>(k));
+  kernel.SetArgument(5, static_cast<int>(k));
+  kernel.SetArgument(6, static_cast<int>(0));
+  kernel.SetArgument(7, temp_triangular());
+  kernel.SetArgument(8, static_cast<int>(unit_diagonal));
+
+  // Uses the common padding kernel's thread configuration. This is allowed,
+  // since the triangular-to-squared kernel uses the same parameters.
+  const size_t PAD_WPTX = 1;
+  const size_t PAD_DIMX = 8;
+  const size_t PAD_WPTY = 1;
+  const size_t PAD_DIMY = 8;
+  // auto global =
+  //     std::vector<size_t>{Ceil(CeilDiv(k, db_["PAD_WPTX"]), db_["PAD_DIMX"]),
+  //                         Ceil(CeilDiv(k, db_["PAD_WPTY"]),
+  //                         db_["PAD_DIMY"])};
+  // std::cerr << "PAD_WPTX" << db_["PAD_WPTX"]  << std::endl;
+  // std::cerr << "PAD_DIMX" << db_["PAD_DIMX"]  << std::endl;
+  // std::cerr << "PAD_WPTY" << db_["PAD_WPTY"]  << std::endl;
+  // std::cerr << "PAD_DIMY" << db_["PAD_DIMY"]  << std::endl;
+  // auto local = std::vector<size_t>{db_["PAD_DIMX"], db_["PAD_DIMY"]};
+  auto global = std::vector<size_t>{Ceil(CeilDiv(k, PAD_WPTX), PAD_DIMX),
+                                    Ceil(CeilDiv(k, PAD_WPTY), PAD_DIMY)};
+  auto local = std::vector<size_t>{PAD_DIMX, PAD_DIMY};
+  auto kernelEvent = Event();
+  RunKernel(kernel, queue_, device_, global, local, kernelEvent.pointer());
+  eventWaitList_.push_back(kernelEvent);
+
+  /**
+   * @brief ctrmm
+   *
+   */
+  bool is_unit_diagonal_ = (diagonal == Diagonal::kUnit);
+  // col major
+  bool is_upper_ = (triangle == Triangle::kUpper);
+  bool is_left_ = side == Side::kLeft;
+  size_t m_ = m;
+  size_t n_ = n;
+  size_t k_ = is_left_ ? m : n;
+  const half beta_ = ConstantZero<half>();
+  const half alpha_ = alpha;
+
+  Buffer<half> a_buffer_ = temp_triangular;
+  size_t a_offset_ = 0;
+  size_t a_ld_ = k;
+  Transpose a_transpose_ = a_transpose;
+  Buffer<half> b_buffer_ = b_buffer;
+  size_t b_offset_ = b_offset;
+  size_t b_ld_ = b_ld;
+  Transpose b_transpose_ = Transpose::kNo;
+  Buffer<half> c_buffer_ = b_buffer;
+  size_t c_offset_ = b_offset;
+  size_t c_ld_ = b_ld;
+  Transpose c_transpose_ = Transpose::kNo;
+  if (!is_left_) {
+    a_buffer_ = b_buffer;
+    a_offset_ = b_offset;
+    a_ld_ = b_ld;
+    a_transpose_ = Transpose::kNo;
+    b_buffer_ = temp_triangular;
+    b_offset_ = 0;
+    b_ld_ = k;
+    b_transpose_ = a_transpose;
+  }
+
+  // TODO 行列变换
+  if (layout == Layout::kRowMajor) {
+    is_upper_ = !is_upper_;
+    is_left_ = !is_left_;
+
+    std::swap(m_, n_);
+    std::swap(a_buffer_, b_buffer_);
+    std::swap(a_offset_, b_offset_);
+    std::swap(a_ld_, b_ld_);
+    std::swap(a_transpose_, b_transpose_);
+  }
+
+  // Sets the tile sizes
+  const size_t WGDM = 128;
+  const size_t WGDN = 128;
+  const size_t WGDK = 32;
+  const size_t MDIMCD = 16;
+  const size_t NDIMCD = 16;
+  const int INDIRECT = 512;
+  // Calculates the ceiled versions of m, n, and k
+  size_t m_ceiled = Ceil(m_, WGDM);
+  size_t n_ceiled = Ceil(n_, WGDN);
+  size_t k_ceiled = Ceil(k_, WGDK);
+  auto global_1_ = std::vector<size_t>{(m_ceiled * MDIMCD) / WGDM,
+                                       (n_ceiled * NDIMCD) / WGDN};
+  auto local_1_ = std::vector<size_t>{MDIMCD, NDIMCD};
+  // kernel
+  std::string kernel_name_ = "";
+  if (is_left_) {
+    if (a_transpose_ == Transpose::kNo) { // B = A * B == B = A * B == NNN
+      kernel_name_ = "htrmm_left_nn";
+      global_1_[0] = local_1_[0];
+    } else if (a_transpose_ ==
+               Transpose::kYes) { // B = OpT(A) * B == B = OpT(A) * B == TNN
+      global_1_[0] = local_1_[0];
+      kernel_name_ = "htrmm_left_tn";
+    }
+  } else {
+    if (b_transpose_ == Transpose::kNo) { // B = B * A == B = B * A == NNN
+      global_1_[1] = local_1_[1];
+      kernel_name_ = "htrmm_right_nn";
+    } else if (b_transpose_ ==
+               Transpose::kYes) { // B = B * OpT(A) == B = B * OpT(A) == NTN
+      global_1_[1] = local_1_[1];
+      kernel_name_ = "htrmm_right_tn";
+    }
+  }
+  // if (a_ld_ % 8 == 0 && b_ld_ % 8 == 0 && a_offset_ % 8 == 0 &&
+  //     b_offset_ % 8 == 0 && k_ % 32 == 0) {
+  //   kernel_name_ += "_vv";
+  // }
+
+  if (!kernel_name_.empty()) {
+    auto kernel = Kernel(program_, kernel_name_);
+
+    auto args = 0;
+    kernel.SetArgument(args++, (int)m_);
+    kernel.SetArgument(args++, (int)n_);
+    kernel.SetArgument(args++, (int)k_); // k = m
+    kernel.SetArgument(args++, alpha_);
+    kernel.SetArgument(args++, beta_);
+
+    kernel.SetArgument(args++, a_buffer_());
+    kernel.SetArgument(args++, static_cast<int>(a_offset_));
+    kernel.SetArgument(args++, static_cast<int>(a_ld_));
+    kernel.SetArgument(args++, b_buffer_());
+    kernel.SetArgument(args++, static_cast<int>(b_offset_));
+    kernel.SetArgument(args++, static_cast<int>(b_ld_));
+    kernel.SetArgument(args++, c_buffer_());
+    kernel.SetArgument(args++, static_cast<int>(c_offset_));
+    kernel.SetArgument(args++, static_cast<int>(c_ld_));
+    kernel.SetArgument(args++, static_cast<int>(a_transpose_));
+    kernel.SetArgument(args++, static_cast<int>(b_transpose_));
+    // kernel.SetArgument(args++, static_cast<int>(0));
+    // kernel.SetArgument(17, static_cast<int>(a_conjugate_));
+    // kernel.SetArgument(18, static_cast<int>(b_conjugate_));
+
+    RunKernel(kernel, queue_, device_, global_1_, local_1_, event_,
+              eventWaitList_);
+    // kernelEvent.WaitForCompletion();
+    // std::printf("WaitFOREV = %s\n", kname);
+    return;
+  }
+
+  // if prev code covers all cases, then...
+  rtc.Error("this part of code is supposed to be unreachable.");
+  return;
+}
+
+// specialization for half
+template <>
+void Xtrmm<half>::DoTrmm(const Layout layout, const Side side,
+                         const Triangle triangle, const Transpose a_transpose,
+                         const Diagonal diagonal, const size_t m,
+                         const size_t n, const half alpha,
+                         const Buffer<half> &a_buffer, const size_t a_offset,
+                         const size_t a_ld, const Buffer<half> &b_buffer,
+                         const size_t b_offset, const size_t b_ld) {
+  utility::RuntimeContract rtc;
+  // Makes sure all dimensions are larger than zero
+  if ((m == 0) || (n == 0)) {
+    throw BLASError(StatusCode::kInvalidDimension);
+  }
+
+  // Computes the k dimension. This is based on whether or not matrix is A
+  // (on the left) or B (on the right) in the Xgemm routine.
+  auto k = (side == Side::kLeft) ? m : n;
+  // Checks for validity of the triangular A matrix
+  TestMatrixA(k, k, a_buffer, a_offset, a_ld);
+  // Checks for validity of the input/output B matrix
+  const auto b_one = (layout == Layout::kRowMajor) ? n : m;
+  const auto b_two = (layout == Layout::kRowMajor) ? m : n;
+  TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
+
+  // bool has_support = IsLTNN(layout, side, a_transpose) ||
+  //                    IsLNNN(layout, side, a_transpose) ||
+  //                    IsRNTN(layout, side, a_transpose) ||
+  //                    IsRNNN(layout, side, a_transpose);
+  bool has_support = IsLNNN(layout, side, a_transpose);
+  if (has_support) {
+    std::string build_option = "";
+    std::string clBlast_build_option = "CLBLAST_BUILD_OPTIONS";
+    std::string option_str = "";
+    const bool is_upper =
+        ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
+         (triangle == Triangle::kLower && layout == Layout::kRowMajor));
+    if (!is_upper) {
+      option_str += std::string("-D_LOWER ");
+    }
+    option_str += std::string("-DROUTINE_TRMM_V2 ");
+    setenv(clBlast_build_option.c_str(), option_str.c_str(), 1);
+
+    //"Copy", "Pad", "Transpose", "Padtranspose", "Xgemm", "XgemmDirect",
+    //"GemmRoutine"
+    auto xtrmmJm_instance =
+        XtrmmJm<half>(option_str.c_str(), // no additional option required.
+                      queue_, Routine::event_, std::string(""), {},
+                      PrecisionValue<half>(), {},
+                      {
+#include "../../kernels/level3/convert_triangular_v2.opencl"
+#include "../../kernels/level3/htrmm/htrmm_common.opencl"
+#include "../../kernels/level3/htrmm/htrmm_common_vv.opencl"
+#include "../../kernels/level3/htrmm/htrmm_indirect.opencl"
+#include "../../kernels/level3/htrmm/htrmm_kernel_vv.opencl"
+#include "../../kernels/level3/htrmm/htrmm_left_nn.opencl"
+#include "../../kernels/level3/htrmm/htrmm_nt.opencl"
+#include "../../kernels/level3/htrmm/htrmm_tn.opencl"
+#include "../../kernels/level3/htrmm/htrmm_tt.opencl"
+                      });
+    xtrmmJm_instance.DoTrmm(layout, side, triangle, a_transpose, diagonal, m, n,
+                            alpha, a_buffer, a_offset, a_ld, b_buffer, b_offset,
+                            b_ld);
+    return;
+  }
+  // if prev code covers all cases, then...
+  // rtc.Error("this part of code is supposed to be unreachable.");
+
+  // switch to default implementation.
+  // std::cerr << "Xtrmm<half>::DoTrmm: fallback to default implementation."
+  // << std::endl;
+  DoTrmmDefault(layout, side, triangle, a_transpose, diagonal, m, n, alpha,
+                a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld);
+}
 // =================================================================================================
 
 // float2 specialization
@@ -165,8 +441,10 @@ void XtrmmJm<float2>::DoTrmm(
       ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
        (triangle == Triangle::kLower && layout == Layout::kRowMajor));
   // bool is_upper = (triangle == Triangle::kUpper);
-  // auto kernel_name = (is_upper) ? "TriaUpperToSquared" : "TriaLowerToSquared";
-  auto kernel_name = (is_upper) ? "TriaUpperToSquaredV2" : "TriaLowerToSquaredV2";
+  // auto kernel_name = (is_upper) ? "TriaUpperToSquared" :
+  // "TriaLowerToSquared";
+  auto kernel_name =
+      (is_upper) ? "TriaUpperToSquaredV2" : "TriaLowerToSquaredV2";
 
   // Determines whether or not the triangular matrix is unit-diagonal
   auto unit_diagonal = (diagonal == Diagonal::kUnit) ? true : false;
@@ -175,8 +453,8 @@ void XtrmmJm<float2>::DoTrmm(
   auto k = (side == Side::kLeft) ? m : n;
   auto temp_triangular = Buffer<float2>(context_, k * k);
 
-  // Creates a general matrix from the triangular matrix to be able to run the
-  // regular Xgemm routine afterwards
+  // Creates a general matrix from the triangular matrix to be able to run
+  // the regular Xgemm routine afterwards
   auto kernel = Kernel(program_, kernel_name);
 
   // Sets the arguments for the triangular-to-squared kernel
@@ -197,7 +475,8 @@ void XtrmmJm<float2>::DoTrmm(
   const size_t PAD_WPTY = 1;
   const size_t PAD_DIMY = 8;
   // auto global =
-  //     std::vector<size_t>{Ceil(CeilDiv(k, db_["PAD_WPTX"]), db_["PAD_DIMX"]),
+  //     std::vector<size_t>{Ceil(CeilDiv(k, db_["PAD_WPTX"]),
+  //     db_["PAD_DIMX"]),
   //                         Ceil(CeilDiv(k, db_["PAD_WPTY"]),
   //                         db_["PAD_DIMY"])};
   // std::cerr << "PAD_WPTX" << db_["PAD_WPTX"]  << std::endl;
@@ -340,8 +619,8 @@ void Xtrmm<float2>::DoTrmm(const Layout layout, const Side side,
     throw BLASError(StatusCode::kInvalidDimension);
   }
 
-  // Computes the k dimension. This is based on whether or not matrix is A (on
-  // the left) or B (on the right) in the Xgemm routine.
+  // Computes the k dimension. This is based on whether or not matrix is A
+  // (on the left) or B (on the right) in the Xgemm routine.
   auto k = (side == Side::kLeft) ? m : n;
   // Checks for validity of the triangular A matrix
   TestMatrixA(k, k, a_buffer, a_offset, a_ld);
@@ -394,7 +673,8 @@ void Xtrmm<float2>::DoTrmm(const Layout layout, const Side side,
   // rtc.Error("this part of code is supposed to be unreachable.");
 
   // switch to default implementation.
-  // std::cerr << "Xtrmm<float2>::DoTrmm: fallback to default implementation."
+  // std::cerr << "Xtrmm<float2>::DoTrmm: fallback to default
+  // implementation."
   // << std::endl;
   DoTrmmDefault(layout, side, triangle, a_transpose, diagonal, m, n, alpha,
                 a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld);
@@ -415,8 +695,8 @@ void Xtrmm<float>::DoTrmm(const Layout layout, const Side side,
     throw BLASError(StatusCode::kInvalidDimension);
   }
 
-  // Computes the k dimension. This is based on whether or not matrix is A (on
-  // the left) or B (on the right) in the Xgemm routine.
+  // Computes the k dimension. This is based on whether or not matrix is A
+  // (on the left) or B (on the right) in the Xgemm routine.
   auto k = (side == Side::kLeft) ? m : n;
   // Checks for validity of the triangular A matrix
   TestMatrixA(k, k, a_buffer, a_offset, a_ld);
@@ -543,8 +823,8 @@ void Xtrmm<T>::DoTrmmDefault(const Layout layout, const Side side,
     throw BLASError(StatusCode::kInvalidDimension);
   }
 
-  // Computes the k dimension. This is based on whether or not matrix is A (on
-  // the left) or B (on the right) in the Xgemm routine.
+  // Computes the k dimension. This is based on whether or not matrix is A
+  // (on the left) or B (on the right) in the Xgemm routine.
   auto k = (side == Side::kLeft) ? m : n;
   // Checks for validity of the triangular A matrix
   TestMatrixA(k, k, a_buffer, a_offset, a_ld);
@@ -573,8 +853,8 @@ void Xtrmm<T>::DoTrmmDefault(const Layout layout, const Side side,
   // Temporary buffer for a copy of the triangular matrix
   auto temp_triangular = Buffer<T>(context_, k * k);
 
-  // Creates a general matrix from the triangular matrix to be able to run the
-  // regular Xgemm routine afterwards
+  // Creates a general matrix from the triangular matrix to be able to run
+  // the regular Xgemm routine afterwards
   auto kernel = Kernel(program_, kernel_name);
 
   // Sets the arguments for the triangular-to-squared kernel
@@ -614,8 +894,8 @@ void Xtrmm<T>::DoTrmmDefault(const Layout layout, const Side side,
              b_offset, b_ld, temp_triangular, 0, k, ConstantZero<T>(), b_buffer,
              b_offset, b_ld);
     } catch (BLASError &e) {
-      // A and B are now reversed, so also reverse the error codes returned from
-      // the Xgemm routine
+      // A and B are now reversed, so also reverse the error codes returned
+      // from the Xgemm routine
       switch (e.status()) {
       case StatusCode::kInvalidMatrixA:
         throw BLASError(StatusCode::kInvalidMatrixB, e.details());
@@ -635,7 +915,8 @@ void Xtrmm<T>::DoTrmmDefault(const Layout layout, const Side side,
     }
   }
 
-  // std::cerr << "Xtrmm<float2>::DoTrmm: fallback to default implementation."
+  // std::cerr << "Xtrmm<float2>::DoTrmm: fallback to default
+  // implementation."
   //           << std::endl;
 }
 
