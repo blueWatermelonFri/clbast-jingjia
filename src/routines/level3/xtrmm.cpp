@@ -209,23 +209,28 @@ void XtrmmJm<half>::DoTrmm(const Layout layout, const Side side,
   auto global_1_ = std::vector<size_t>{(m_ceiled * MDIMCD) / WGDM,
                                        (n_ceiled * NDIMCD) / WGDN};
   auto local_1_ = std::vector<size_t>{MDIMCD, NDIMCD};
+  int block_mn_ = 1;
   // kernel
   std::string kernel_name_ = "";
   if (is_left_) {
     if (a_transpose_ == Transpose::kNo) { // B = A * B == B = A * B == NNN
-      kernel_name_ = "htrmm_left_nn";
+      block_mn_ = global_1_[0] / local_1_[0];
       global_1_[0] = local_1_[0];
+      kernel_name_ = "htrmm_left_nn";
     } else if (a_transpose_ ==
                Transpose::kYes) { // B = OpT(A) * B == B = OpT(A) * B == TNN
+      block_mn_ = global_1_[0] / local_1_[0];
       global_1_[0] = local_1_[0];
       kernel_name_ = "hgemm_left_tn";
     }
   } else {
     if (b_transpose_ == Transpose::kNo) { // B = B * A == B = B * A == NNN
+      block_mn_ = global_1_[1] / local_1_[1];
       global_1_[1] = local_1_[1];
       kernel_name_ = "htrmm_right_nn";
     } else if (b_transpose_ ==
                Transpose::kYes) { // B = B * OpT(A) == B = B * OpT(A) == NTN
+      block_mn_ = global_1_[1] / local_1_[1];
       global_1_[1] = local_1_[1];
       kernel_name_ = "htrmm_right_nt";
     }
@@ -257,6 +262,7 @@ void XtrmmJm<half>::DoTrmm(const Layout layout, const Side side,
     kernel.SetArgument(args++, static_cast<int>(c_ld_));
     kernel.SetArgument(args++, static_cast<int>(a_transpose_));
     kernel.SetArgument(args++, static_cast<int>(b_transpose_));
+    kernel.SetArgument(args++, static_cast<int>(block_mn_));
     // kernel.SetArgument(args++, static_cast<int>(0));
     // kernel.SetArgument(17, static_cast<int>(a_conjugate_));
     // kernel.SetArgument(18, static_cast<int>(b_conjugate_));

@@ -6,7 +6,7 @@ __kernel void htrmm_left_nn_vv(const int kSizeM, const int kSizeN, const int kSi
                       const int a_ld, const __global half8* bgm,
                       const int b_offset, const int b_ld, __global half* cgm,
                       const int c_offset, const int c_ld, const int a_transpose,
-                      const int b_transpose) {
+                      const int b_transpose, const int block_mn) {
     // a_conjugate == b_conjugate == c_transpose = 0
     // __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
     // __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
@@ -15,7 +15,7 @@ __kernel void htrmm_left_nn_vv(const int kSizeM, const int kSizeN, const int kSi
     __private const int lid = mlid + nlid * 16;
     // __private const int lsize = J_H_VV_MDIMCD * J_H_VV_NDIMCD;
     __private const float alpha = vload_half(0, &arg_alpha);
-    __private const float beta = vload_half(0, &arg_beta);
+    // __private const float beta = vload_half(0, &arg_beta);
 
     /**
       Register (float4):
@@ -41,41 +41,46 @@ __kernel void htrmm_left_nn_vv(const int kSizeM, const int kSizeN, const int kSi
     __local half blm[J_H_VV_WGDN * J_H_VV_WGDK];
 
   // 第一重for循环 -- trmm
-  const int block_m =
-      (kSizeM + J_H_VV_MDIMCD - 1) / J_H_VV_MDIMCD; // start from the last block
+  //   const int block_mn =
+  //       (kSizeM + J_H_VV_MDIMCD - 1) / J_H_VV_MDIMCD; // start from the last block
   // __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
   __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
 #ifdef _LOWER
-  for (int mgrid = block_m - 1; mgrid >= 0; mgrid--)
+  for (int mgrid = block_mn - 1; mgrid > -1; --mgrid)
 #else
-  for (int mgrid = 0; mgrid < block_m; mgrid++)
+  for (int mgrid = 0; mgrid < block_mn; mgrid++)
 #endif
   {
     // Initialize private memory
     for (int _i = 0; _i < 4; _i++) {
-        cpd0[_i].x = 0;
-        cpd0[_i].y = 0;
-        cpd0[_i].z = 0;
-        cpd0[_i].w = 0;
-        cpd1[_i].x = 0;
-        cpd1[_i].y = 0;
-        cpd1[_i].z = 0;
-        cpd1[_i].w = 0;
-        cpd2[_i].x = 0;
-        cpd2[_i].y = 0;
-        cpd2[_i].z = 0;
-        cpd2[_i].w = 0;
-        cpd3[_i].x = 0;
-        cpd3[_i].y = 0;
-        cpd3[_i].z = 0;
-        cpd3[_i].w = 0;
+        // cpd0[_i].x = 0;
+        // cpd0[_i].y = 0;
+        // cpd0[_i].z = 0;
+        // cpd0[_i].w = 0;
+        // cpd1[_i].x = 0;
+        // cpd1[_i].y = 0;
+        // cpd1[_i].z = 0;
+        // cpd1[_i].w = 0;
+        // cpd2[_i].x = 0;
+        // cpd2[_i].y = 0;
+        // cpd2[_i].z = 0;
+        // cpd2[_i].w = 0;
+        // cpd3[_i].x = 0;
+        // cpd3[_i].y = 0;
+        // cpd3[_i].z = 0;
+        // cpd3[_i].w = 0;
+        cpd0[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd1[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd2[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd3[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     // Loop over K
 #ifdef _LOWER
     int kwg = 0;
-    const int kwg_end =
-        (mgrid + 1) * J_H_VV_WGDM > kSizeK ? kSizeK : (mgrid + 1) * J_H_VV_WGDM;
+    // const int kwg_end =
+    //    (mgrid + 1) * J_H_VV_WGDM > kSizeK ? kSizeK : (mgrid + 1) * J_H_VV_WGDM;
+    const int kwg_end = min((mgrid + 1) * J_H_VV_WGDM, kSizeK);
 #else
     int kwg = (mgrid) * J_H_VV_WGDM;
     const int kwg_end = kSizeK;
@@ -137,39 +142,47 @@ __kernel void htrmm_left_nn_vv(const int kSizeM, const int kSizeN, const int kSi
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd0[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd0[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd0[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd0[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd1[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd1[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd1[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd1[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -185,39 +198,47 @@ __kernel void htrmm_left_nn_vv(const int kSizeM, const int kSizeN, const int kSi
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd2[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd2[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd2[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd2[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd3[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd3[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd3[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd3[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -233,7 +254,7 @@ __kernel void hgemm_left_tn_vv(const int kSizeM, const int kSizeN, const int kSi
                       const int a_ld, const __global half8* bgm,
                       const int b_offset, const int b_ld, __global half* cgm,
                       const int c_offset, const int c_ld, const int a_transpose,
-                      const int b_transpose) {
+                      const int b_transpose, const int block_mn) {
     // a_conjugate == b_conjugate == c_transpose = 0
     // __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
     // __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
@@ -242,7 +263,7 @@ __kernel void hgemm_left_tn_vv(const int kSizeM, const int kSizeN, const int kSi
     __private const int lid = mlid + nlid * 16;
     // __private const int lsize = J_H_VV_MDIMCD * J_H_VV_NDIMCD;
     __private const float alpha = vload_half(0, &arg_alpha);
-    __private const float beta = vload_half(0, &arg_beta);
+    // __private const float beta = vload_half(0, &arg_beta);
 
     /**
       Register (float4):
@@ -268,34 +289,38 @@ __kernel void hgemm_left_tn_vv(const int kSizeM, const int kSizeN, const int kSi
     __local half blm[J_H_VV_WGDN * J_H_VV_WGDK];
 
   // 第一重for循环 -- trmm
-  const int block_m =
-      (kSizeM + J_H_VV_MDIMCD - 1) / J_H_VV_MDIMCD; // start from the last block
+//   const int block_mn =
+//       (kSizeM + J_H_VV_MDIMCD - 1) / J_H_VV_MDIMCD; // start from the last block
   // __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
   __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
 #ifdef _LOWER
-  for (int mgrid = 0; mgrid < block_m; mgrid++)
+  for (int mgrid = 0; mgrid < block_mn; mgrid++)
 #else
-  for (int mgrid = block_m - 1; mgrid >= 0; mgrid--)
+  for (int mgrid = block_mn - 1; mgrid > -1; --mgrid)
 #endif
   {
     // Initialize private memory
     for (int _i = 0; _i < 4; _i++) {
-        cpd0[_i].x = 0;
-        cpd0[_i].y = 0;
-        cpd0[_i].z = 0;
-        cpd0[_i].w = 0;
-        cpd1[_i].x = 0;
-        cpd1[_i].y = 0;
-        cpd1[_i].z = 0;
-        cpd1[_i].w = 0;
-        cpd2[_i].x = 0;
-        cpd2[_i].y = 0;
-        cpd2[_i].z = 0;
-        cpd2[_i].w = 0;
-        cpd3[_i].x = 0;
-        cpd3[_i].y = 0;
-        cpd3[_i].z = 0;
-        cpd3[_i].w = 0;
+        // cpd0[_i].x = 0;
+        // cpd0[_i].y = 0;
+        // cpd0[_i].z = 0;
+        // cpd0[_i].w = 0;
+        // cpd1[_i].x = 0;
+        // cpd1[_i].y = 0;
+        // cpd1[_i].z = 0;
+        // cpd1[_i].w = 0;
+        // cpd2[_i].x = 0;
+        // cpd2[_i].y = 0;
+        // cpd2[_i].z = 0;
+        // cpd2[_i].w = 0;
+        // cpd3[_i].x = 0;
+        // cpd3[_i].y = 0;
+        // cpd3[_i].z = 0;
+        // cpd3[_i].w = 0;
+        cpd0[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd1[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd2[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd3[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     // Loop over K
@@ -306,6 +331,8 @@ __kernel void hgemm_left_tn_vv(const int kSizeM, const int kSizeN, const int kSi
     int kwg = 0;
     const int kwg_end =
         (mgrid + 1) * J_H_VV_WGDM > kSizeK ? kSizeK : (mgrid + 1) * J_H_VV_WGDM;
+    // const int kwg_end =
+    //     min((mgrid + 1) * J_H_VV_WGDM, kSizeK);
 #endif
     for (; kwg < kwg_end; kwg += J_H_VV_WGDK) {
         // Load A and B to local memory
@@ -364,39 +391,47 @@ __kernel void hgemm_left_tn_vv(const int kSizeM, const int kSizeN, const int kSi
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd0[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd0[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd0[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd0[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd1[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd1[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd1[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd1[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -412,39 +447,47 @@ __kernel void hgemm_left_tn_vv(const int kSizeM, const int kSizeN, const int kSi
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd2[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd2[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd2[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd2[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd3[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd3[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd3[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd3[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -457,7 +500,7 @@ __kernel void htrmm_right_nn_vv(const int kSizeM, const int kSizeN, const int kS
                       const int a_ld, const __global half8* bgm,
                       const int b_offset, const int b_ld, __global half* cgm,
                       const int c_offset, const int c_ld, const int a_transpose,
-                      const int b_transpose) {
+                      const int b_transpose, const int block_mn) {
     // a_conjugate == b_conjugate == c_transpose = 0
     // __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
     // __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
@@ -466,7 +509,7 @@ __kernel void htrmm_right_nn_vv(const int kSizeM, const int kSizeN, const int kS
     __private const int lid = mlid + nlid * 16;
     // __private const int lsize = J_H_VV_MDIMCD * J_H_VV_NDIMCD;
     __private const float alpha = vload_half(0, &arg_alpha);
-    __private const float beta = vload_half(0, &arg_beta);
+    // __private const float beta = vload_half(0, &arg_beta);
 
     /**
       Register (float4):
@@ -492,34 +535,38 @@ __kernel void htrmm_right_nn_vv(const int kSizeM, const int kSizeN, const int kS
     __local half blm[J_H_VV_WGDN * J_H_VV_WGDK];
 
   // 第一重for循环 -- trmm
-  const int block_n =
-      (kSizeN + J_H_VV_NDIMCD - 1) / J_H_VV_NDIMCD; // start from the last block
+//   const int block_mn =
+//       (kSizeN + J_H_VV_NDIMCD - 1) / J_H_VV_NDIMCD; // start from the last block
   __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
   // __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
 #ifdef _LOWER
-  for (int ngrid = 0; ngrid < block_n; ngrid++)
+  for (int ngrid = 0; ngrid < block_mn; ngrid++)
 #else
-  for (int ngrid = block_n - 1; ngrid >= 0; ngrid--)
+  for (int ngrid = block_mn - 1; ngrid > -1; --ngrid)
 #endif
   {
     // Initialize private memory
     for (int _i = 0; _i < 4; _i++) {
-        cpd0[_i].x = 0;
-        cpd0[_i].y = 0;
-        cpd0[_i].z = 0;
-        cpd0[_i].w = 0;
-        cpd1[_i].x = 0;
-        cpd1[_i].y = 0;
-        cpd1[_i].z = 0;
-        cpd1[_i].w = 0;
-        cpd2[_i].x = 0;
-        cpd2[_i].y = 0;
-        cpd2[_i].z = 0;
-        cpd2[_i].w = 0;
-        cpd3[_i].x = 0;
-        cpd3[_i].y = 0;
-        cpd3[_i].z = 0;
-        cpd3[_i].w = 0;
+        // cpd0[_i].x = 0;
+        // cpd0[_i].y = 0;
+        // cpd0[_i].z = 0;
+        // cpd0[_i].w = 0;
+        // cpd1[_i].x = 0;
+        // cpd1[_i].y = 0;
+        // cpd1[_i].z = 0;
+        // cpd1[_i].w = 0;
+        // cpd2[_i].x = 0;
+        // cpd2[_i].y = 0;
+        // cpd2[_i].z = 0;
+        // cpd2[_i].w = 0;
+        // cpd3[_i].x = 0;
+        // cpd3[_i].y = 0;
+        // cpd3[_i].z = 0;
+        // cpd3[_i].w = 0;
+        cpd0[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd1[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd2[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd3[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     // Loop over K
@@ -530,6 +577,8 @@ __kernel void htrmm_right_nn_vv(const int kSizeM, const int kSizeN, const int kS
     int kwg = 0;
     const int kwg_end =
         (ngrid + 1) * J_H_VV_WGDN > kSizeK ? kSizeK : (ngrid + 1) * J_H_VV_WGDN;
+    // const int kwg_end =
+    //     min((ngrid + 1) * J_H_VV_WGDN, kSizeK);
 #endif
     for (; kwg < kwg_end; kwg += J_H_VV_WGDK) {
         // Load A and B to local memory
@@ -588,39 +637,47 @@ __kernel void htrmm_right_nn_vv(const int kSizeM, const int kSizeN, const int kS
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd0[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd0[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd0[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd0[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd1[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd1[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd1[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd1[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -636,39 +693,47 @@ __kernel void htrmm_right_nn_vv(const int kSizeM, const int kSizeN, const int kS
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd2[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd2[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd2[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd2[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd3[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd3[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd3[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd3[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -682,7 +747,7 @@ __kernel void htrmm_right_nt_vv(const int kSizeM, const int kSizeN, const int kS
                       const int a_ld, const __global half8* bgm,
                       const int b_offset, const int b_ld, __global half* cgm,
                       const int c_offset, const int c_ld, const int a_transpose,
-                      const int b_transpose) {
+                      const int b_transpose, const int block_mn) {
     // a_conjugate == b_conjugate == c_transpose = 0
     // __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
     // __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
@@ -691,7 +756,7 @@ __kernel void htrmm_right_nt_vv(const int kSizeM, const int kSizeN, const int kS
     __private const int lid = mlid + nlid * 16;
     // __private const int lsize = J_H_VV_MDIMCD * J_H_VV_NDIMCD;
     __private const float alpha = vload_half(0, &arg_alpha);
-    __private const float beta = vload_half(0, &arg_beta);
+    // __private const float beta = vload_half(0, &arg_beta);
 
     /**
       Register (float4):
@@ -716,34 +781,38 @@ __kernel void htrmm_right_nt_vv(const int kSizeM, const int kSizeN, const int kS
     __local half alm[J_H_VV_WGDM * J_H_VV_WGDK];
     __local half blm[J_H_VV_WGDN * J_H_VV_WGDK];
   // 第一重for循环 -- trmm
-  const int block_n =
-      (kSizeN + J_H_VV_NDIMCD - 1) / J_H_VV_NDIMCD; // start from the last block
+//   const int block_mn =
+//       (kSizeN + J_H_VV_NDIMCD - 1) / J_H_VV_NDIMCD; // start from the last block
   __private const int mgrid = get_global_id(0) / J_H_VV_MDIMCD;  // Groupid
   // __private const int ngrid = get_global_id(1) / J_H_VV_NDIMCD;
 #ifdef _LOWER
-  for (int ngrid = block_n - 1; ngrid >= 0; ngrid--)
+  for (int ngrid = block_mn - 1; ngrid > -1; --ngrid)
 #else
-  for (int ngrid = 0; ngrid < block_n; ngrid++)
+  for (int ngrid = 0; ngrid < block_mn; ngrid++)
 #endif
   {
     // Initialize private memory
     for (int _i = 0; _i < 4; _i++) {
-        cpd0[_i].x = 0;
-        cpd0[_i].y = 0;
-        cpd0[_i].z = 0;
-        cpd0[_i].w = 0;
-        cpd1[_i].x = 0;
-        cpd1[_i].y = 0;
-        cpd1[_i].z = 0;
-        cpd1[_i].w = 0;
-        cpd2[_i].x = 0;
-        cpd2[_i].y = 0;
-        cpd2[_i].z = 0;
-        cpd2[_i].w = 0;
-        cpd3[_i].x = 0;
-        cpd3[_i].y = 0;
-        cpd3[_i].z = 0;
-        cpd3[_i].w = 0;
+        // cpd0[_i].x = 0;
+        // cpd0[_i].y = 0;
+        // cpd0[_i].z = 0;
+        // cpd0[_i].w = 0;
+        // cpd1[_i].x = 0;
+        // cpd1[_i].y = 0;
+        // cpd1[_i].z = 0;
+        // cpd1[_i].w = 0;
+        // cpd2[_i].x = 0;
+        // cpd2[_i].y = 0;
+        // cpd2[_i].z = 0;
+        // cpd2[_i].w = 0;
+        // cpd3[_i].x = 0;
+        // cpd3[_i].y = 0;
+        // cpd3[_i].z = 0;
+        // cpd3[_i].w = 0;
+        cpd0[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd1[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd2[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
+        cpd3[_i] = (0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     // Loop over K
@@ -751,6 +820,8 @@ __kernel void htrmm_right_nt_vv(const int kSizeM, const int kSizeN, const int kS
     int kwg = 0;
     const int kwg_end =
         (ngrid + 1) * J_H_VV_WGDN > kSizeK ? kSizeK : (ngrid + 1) * J_H_VV_WGDN;
+    // const int kwg_end =
+    //     min((ngrid + 1) * J_H_VV_WGDN, kSizeK);
 #else
     int kwg = (ngrid) * J_H_VV_WGDN;
     const int kwg_end = kSizeK;
@@ -812,39 +883,47 @@ __kernel void htrmm_right_nt_vv(const int kSizeM, const int kSizeN, const int kS
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd0[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd0[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd0[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd0[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd0[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd0[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd0[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd1[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd1[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd1[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd1[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd1[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd1[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd1[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd1[cpdid].w, cid + 3, cgm);
             }
         }
     }
@@ -860,39 +939,47 @@ __kernel void htrmm_right_nt_vv(const int kSizeM, const int kSizeN, const int kS
         if (idn < kSizeN) {
             // Only this way we can
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd2[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd2[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd2[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd2[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd2[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd2[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd2[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd2[cpdid].w, cid + 3, cgm);
             }
 
             idm += J_H_VV_MDIMCD * J_VV_VW;
             cid += J_H_VV_MDIMCD * J_VV_VW;
             if (idm < kSizeM) {
-                __private float c = vload_half(cid, cgm);
-                vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                // __private float c = vload_half(cid, cgm);
+                // vstore_half(alpha * cpd3[cpdid].x + beta * c, cid, cgm);
+                vstore_half(alpha * cpd3[cpdid].x, cid, cgm);
             }
             if (idm + 1 < kSizeM) {
-                __private float c = vload_half(cid + 1, cgm);
-                vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                // __private float c = vload_half(cid + 1, cgm);
+                // vstore_half(alpha * cpd3[cpdid].y + beta * c, cid + 1, cgm);
+                vstore_half(alpha * cpd3[cpdid].y, cid + 1, cgm);
             }
             if (idm + 2 < kSizeM) {
-                __private float c = vload_half(cid + 2, cgm);
-                vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                // __private float c = vload_half(cid + 2, cgm);
+                // vstore_half(alpha * cpd3[cpdid].z + beta * c, cid + 2, cgm);
+                vstore_half(alpha * cpd3[cpdid].z, cid + 2, cgm);
             }
             if (idm + 3 < kSizeM) {
-                __private float c = vload_half(cid + 3, cgm);
-                vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                // __private float c = vload_half(cid + 3, cgm);
+                // vstore_half(alpha * cpd3[cpdid].w + beta * c, cid + 3, cgm);
+                vstore_half(alpha * cpd3[cpdid].w, cid + 3, cgm);
             }
         }
     }
