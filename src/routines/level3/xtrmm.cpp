@@ -82,7 +82,7 @@ void XtrmmJm<half>::DoTrmm(const Layout layout, const Side side,
                            const size_t b_offset, const size_t b_ld) {
   utility::RuntimeContract rtc;
 
-  std::cerr << "XtrmmJm<half>::DoTrmm" << std::endl;
+  // std::cerr << "XtrmmJm<half>::DoTrmm" << std::endl;
 
   eventWaitList_.clear();
 
@@ -218,7 +218,7 @@ void XtrmmJm<half>::DoTrmm(const Layout layout, const Side side,
     } else if (a_transpose_ ==
                Transpose::kYes) { // B = OpT(A) * B == B = OpT(A) * B == TNN
       global_1_[0] = local_1_[0];
-      kernel_name_ = "htrmm_left_tn";
+      kernel_name_ = "hgemm_left_tn";
     }
   } else {
     if (b_transpose_ == Transpose::kNo) { // B = B * A == B = B * A == NNN
@@ -227,13 +227,14 @@ void XtrmmJm<half>::DoTrmm(const Layout layout, const Side side,
     } else if (b_transpose_ ==
                Transpose::kYes) { // B = B * OpT(A) == B = B * OpT(A) == NTN
       global_1_[1] = local_1_[1];
-      kernel_name_ = "htrmm_right_tn";
+      kernel_name_ = "htrmm_right_nt";
     }
   }
-  // if (a_ld_ % 8 == 0 && b_ld_ % 8 == 0 && a_offset_ % 8 == 0 &&
-  //     b_offset_ % 8 == 0 && k_ % 32 == 0) {
-  //   kernel_name_ += "_vv";
-  // }
+  if (a_ld_ % 8 == 0 && b_ld_ % 8 == 0 && a_offset_ % 8 == 0 &&
+      b_offset_ % 8 == 0 && k_ % 32 == 0) {
+    kernel_name_ += "_vv";
+  }
+  // std::cerr << "kernel_name_ = " << kernel_name_ << std::endl;
 
   if (!kernel_name_.empty()) {
     auto kernel = Kernel(program_, kernel_name_);
@@ -297,11 +298,13 @@ void Xtrmm<half>::DoTrmm(const Layout layout, const Side side,
   const auto b_two = (layout == Layout::kRowMajor) ? m : n;
   TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
 
-  // bool has_support = IsLTNN(layout, side, a_transpose) ||
-  //                    IsLNNN(layout, side, a_transpose) ||
-  //                    IsRNTN(layout, side, a_transpose) ||
+  bool has_support = IsLTNN(layout, side, a_transpose) ||
+                     IsLNNN(layout, side, a_transpose) ||
+                     IsRNTN(layout, side, a_transpose) ||
+                     IsRNNN(layout, side, a_transpose);
+  // bool has_support = IsLNNN(layout, side, a_transpose) || IsLNNN(layout, side, a_transpose) ||
   //                    IsRNNN(layout, side, a_transpose);
-  bool has_support = IsLNNN(layout, side, a_transpose);
+  // bool has_support = IsLNNN(layout, side, a_transpose) || IsLNNN(layout, side, a_transpose);
   if (has_support) {
     std::string build_option = "";
     std::string clBlast_build_option = "CLBLAST_BUILD_OPTIONS";
@@ -328,9 +331,9 @@ void Xtrmm<half>::DoTrmm(const Layout layout, const Side side,
 #include "../../kernels/level3/htrmm/htrmm_indirect.opencl"
 #include "../../kernels/level3/htrmm/htrmm_kernel_vv.opencl"
 #include "../../kernels/level3/htrmm/htrmm_left_nn.opencl"
-#include "../../kernels/level3/htrmm/htrmm_nt.opencl"
-#include "../../kernels/level3/htrmm/htrmm_tn.opencl"
-#include "../../kernels/level3/htrmm/htrmm_tt.opencl"
+#include "../../kernels/level3/htrmm/htrmm_left_tn.opencl"
+#include "../../kernels/level3/htrmm/htrmm_right_nn.opencl"
+#include "../../kernels/level3/htrmm/htrmm_right_nt.opencl"
                       });
     xtrmmJm_instance.DoTrmm(layout, side, triangle, a_transpose, diagonal, m, n,
                             alpha, a_buffer, a_offset, a_ld, b_buffer, b_offset,

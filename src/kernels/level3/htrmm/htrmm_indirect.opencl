@@ -1,5 +1,5 @@
 R"(
-__kernel void hgemm_indirect(const int kSizeM, const int kSizeN, const int kSizeK, const int m, const int n,
+__kernel void htrmm_indirect(const int kSizeM, const int kSizeN, const int kSizeK, const int m, const int n,
                       const half arg_alpha, const half arg_beta,
                       const __global half8* agm, const int a_offset,
                       const int a_ld, const __global half8* bgm,
@@ -39,7 +39,7 @@ __kernel void hgemm_indirect(const int kSizeM, const int kSizeN, const int kSize
     __local half blm[J_H_VV_WGDN * J_H_VV_WGDK];
 
     // Initialize private memory
-    for (int _i = 0; _i < 8; _i++) {
+    for (int _i = 0; _i < 4; _i++) {
         cpd0[_i].x = 0;
         cpd0[_i].y = 0;
         cpd0[_i].z = 0;
@@ -48,6 +48,14 @@ __kernel void hgemm_indirect(const int kSizeM, const int kSizeN, const int kSize
         cpd1[_i].y = 0;
         cpd1[_i].z = 0;
         cpd1[_i].w = 0;
+        cpd2[_i].x = 0;
+        cpd2[_i].y = 0;
+        cpd2[_i].z = 0;
+        cpd2[_i].w = 0;
+        cpd3[_i].x = 0;
+        cpd3[_i].y = 0;
+        cpd3[_i].z = 0;
+        cpd3[_i].w = 0;
     }
 
     // Loop over K

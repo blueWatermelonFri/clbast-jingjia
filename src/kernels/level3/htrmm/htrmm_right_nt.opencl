@@ -1,20 +1,19 @@
 R"(
 
-__kernel void hgemmnt(const int kSizeM, const int kSizeN, const int kSizeK,
+__kernel void htrmm_right_nt(const int kSizeM, const int kSizeN, const int kSizeK,
                       const half arg_alpha, const half arg_beta,
                       const __global half8* agm, const int a_offset,
                       const int a_ld, const __global half8* bgm,
                       const int b_offset, const int b_ld, __global half* cgm,
                       const int c_offset, const int c_ld, const int a_transpose,
-                      const int b_transpose, const int c_transpose,
-                      const int a_conjugate, const int b_conjugate) {
+                      const int b_transpose) {
     // a_conjugate == b_conjugate == c_transpose = 0
-    __private const int mgrid = get_global_id(0) / J_H_MDIMCD;  // Groupid
-    __private const int ngrid = get_global_id(1) / J_H_NDIMCD;
+    // __private const int mgrid = get_global_id(0) / J_H_MDIMCD;  // Groupid
+    // __private const int ngrid = get_global_id(1) / J_H_NDIMCD;
     __private const int mlid = get_local_id(0);
     __private const int nlid = get_local_id(1);
     __private const int lid = mlid + nlid * 16;
-    __private const int lsize = J_H_MDIMCD * J_H_NDIMCD;
+    // __private const int lsize = J_H_MDIMCD * J_H_NDIMCD;
     __private const float alpha = vload_half(0, &arg_alpha);
     __private const float beta = vload_half(0, &arg_beta);
 
@@ -40,9 +39,19 @@ __kernel void hgemmnt(const int kSizeM, const int kSizeN, const int kSizeK,
     */
     __local half alm[J_H_WGDM * J_H_WGDK * 2];
     __local half blm[J_H_WGDN * J_H_WGDK * 2];
-
+  // 第一重for循环 -- trmm
+  const int block_n =
+      (kSizeN + J_H_NDIMCD - 1) / J_H_NDIMCD; // start from the last block
+  __private const int mgrid = get_global_id(0) / J_H_MDIMCD;  // Groupid
+  // __private const int ngrid = get_global_id(1) / J_H_NDIMCD;
+#ifdef _LOWER
+  for (int ngrid = block_n - 1; ngrid >= 0; ngrid--)
+#else
+  for (int ngrid = 0; ngrid < block_n; ngrid++)
+#endif
+  {
     // Initialize private memory
-    for (int _i = 0; _i < 8; _i++) {
+    for (int _i = 0; _i < 4; _i++) {
         cpd0[_i].x = 0;
         cpd0[_i].y = 0;
         cpd0[_i].z = 0;
@@ -51,13 +60,28 @@ __kernel void hgemmnt(const int kSizeM, const int kSizeN, const int kSizeK,
         cpd1[_i].y = 0;
         cpd1[_i].z = 0;
         cpd1[_i].w = 0;
+        cpd2[_i].x = 0;
+        cpd2[_i].y = 0;
+        cpd2[_i].z = 0;
+        cpd2[_i].w = 0;
+        cpd3[_i].x = 0;
+        cpd3[_i].y = 0;
+        cpd3[_i].z = 0;
+        cpd3[_i].w = 0;
     }
 
     // Loop over K
     bool a_direct = a_ld % J_H_VW == 0 && a_offset % J_H_VW == 0;
     bool b_direct = b_ld % J_H_VW == 0 && b_offset % J_H_VW == 0;
+#ifdef _LOWER
     int kwg = 0;
-    for (; kwg < kSizeK; kwg += J_H_WGDK) {
+    const int kwg_end =
+        (ngrid + 1) * J_H_WGDN > kSizeK ? kSizeK : (ngrid + 1) * J_H_WGDN;
+#else
+    int kwg = (ngrid) * J_H_WGDN;
+    const int kwg_end = kSizeK;
+#endif
+    for (; kwg < kwg_end; kwg += J_H_WGDK) {
         // Load A and B to local memory
         barrier(CLK_LOCAL_MEM_FENCE);
         if (kSizeK - kwg >= J_H_WGDK && a_direct) {
@@ -209,6 +233,7 @@ __kernel void hgemmnt(const int kSizeM, const int kSizeN, const int kSizeK,
             }
         }
     }
+  }
 }
 
 )"
