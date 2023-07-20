@@ -1,0 +1,114 @@
+R"(
+
+//Thread group wgs_x:32 wgs_y:8
+__kernel
+void XsymvL(const int n,
+            const __global float* restrict agm, const int a_offset, const int a_ld,
+            const __global float* restrict xgm, const int x_offset, const int x_inc,
+            __global float* restrict dgm) {
+    
+    const int wgs_x = get_local_size(0);
+    const int wgs_y = get_local_size(1);
+
+    const int lid_x = get_local_id(0);
+    const int lid_y = get_local_id(1);
+    const int lid   = lid_x + lid_y * wgs_x;
+
+    const int group_id   = get_group_id(0);
+    const int group_num  = get_num_groups(0);
+    const int group_ind  = group_id * wgs_x;
+    const int ind        = group_ind + lid_x;
+
+    // Move to leftmost 32x32 block
+    agm += group_id * 32 * a_ld;
+
+    __local float Xt[32];
+    __local float At[32];
+    __local float Xs[32];
+    __local float As[32][32];
+    __local float4 Asv[32][8];
+
+    __private float4 Xtv[8];
+    __private float4 Atv[8];
+
+    float4 * xgm_v = (float4*)xgm;
+    float4 * agm_v = (float4*)agm;
+
+    if (lid_y == 0) {
+        Xs[lid_x] = xgm[(group_ind + lid_x) * x_inc + x_offset];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    float total;
+    SetToZero(total);
+
+    __private float4 totalv;
+    totalv.x = 0;
+    totalv.y = 0;
+    totalv.w = 0;
+    totalv.z = 0;
+
+    __private float4 psum_t;
+    psum_t.x = 0;
+    psum_t.y = 0;
+    psum_t.w = 0;
+    psum_t.z = 0;
+
+    for (int jj = 0; jj < group_id; jj += 1) {
+        if (lid_x == 0) {
+            Xtv[lid_y] = xgm_v[(group_ind + jj * 32) / 4 + lid_y];
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+
+        Atv[lid_y] = agm[(lid_x * a_ld + jj * 32) / 4 + lid_y];
+        barrier(CLK_LOCAL_MEM_FENCE);
+
+        totalv += Atv[lid_y] * Xtv[lid_y];
+        Asv[lid_x][lid_y] = Atv[lid_y] * Xs[lid_x];
+        barrier(CLK_LOCAL_MEM_FENCE);
+
+        if (lid_x == 0) {
+            #pragma unroll
+            for (int i = 0; i < 32; i += 1) {
+                psum_t += Asv[i][lid_y];
+            }
+            vstore4(psum_t, 0 , dgm + group_id * a_ld + jj * 32 + lid_y * 4);
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+
+    agm += group_id * 32;
+
+    // Load A
+    Atv[lid_y] = agm[(lid_x * a_ld + group_id * 32) / 4 + lid_y];
+    if (lid_x == 0) {
+        Xtv[lid_y] = xgm_v[(group_ind + group_id * 32) / 4 + lid_y];
+    }
+    totalv += Atv[lid_y] * Xtv[lid_y];
+    Asv[lid_x][lid_y] = totalv;
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    if (lid_y == 0) {
+        total = Asv[lid_x][0].x + Asv[lid_x][0].y + Asv[lid_x][0].z + Asv[lid_x][0].w
+              + Asv[lid_x][1].x + Asv[lid_x][1].y + Asv[lid_x][1].z + Asv[lid_x][1].w
+              + Asv[lid_x][2].x + Asv[lid_x][2].y + Asv[lid_x][2].z + Asv[lid_x][2].w
+              + Asv[lid_x][3].x + Asv[lid_x][3].y + Asv[lid_x][3].z + Asv[lid_x][3].w
+              + Asv[lid_x][4].x + Asv[lid_x][4].y + Asv[lid_x][4].z + Asv[lid_x][4].w
+              + Asv[lid_x][5].x + Asv[lid_x][5].y + Asv[lid_x][5].z + Asv[lid_x][5].w
+              + Asv[lid_x][6].x + Asv[lid_x][6].y + Asv[lid_x][6].z + Asv[lid_x][6].w
+              + Asv[lid_x][7].x + Asv[lid_x][7].y + Asv[lid_x][7].z + Asv[lid_x][7].w;
+        dgm[group_id * a_ld + group_id * 32 + lid_x];
+    }
+}
+
+__kernel
+void XsymvSumL(const int n,
+               const real_arg arg_alpha,
+               const int a_offset, const int a_ld,
+               const real_arg arg_beta,
+               __global float * ygm, const int y_offset, const int y_inc,
+               __global float * dgm) {
+
+}
+
+)"

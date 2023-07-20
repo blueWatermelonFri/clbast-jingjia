@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#define ceilDiv(a, b) (((a) + (b) - 1) / (b))
+
 namespace clblast {
 // =================================================================================================
 
@@ -37,21 +39,68 @@ void Xsymv<T>::DoSymv(const Layout layout, const Triangle triangle,
                       const T beta,
                       const Buffer<T> &y_buffer, const size_t y_offset, const size_t y_inc) {
 
-  // The data is either in the upper or lower triangle
-  size_t is_upper = ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
-                     (triangle == Triangle::kLower && layout == Layout::kRowMajor));
+    // The data is either in the upper or lower triangle
+    size_t is_upper = ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
+                       (triangle == Triangle::kLower && layout == Layout::kRowMajor));
 
-  // Runs the generic matrix-vector multiplication, disabling the use of fast vectorized kernels.
-  // The specific symmetric matrix-accesses are implemented in the kernel guarded by the
-  // ROUTINE_SYMV define.
-  bool fast_kernels = false;
-  MatVec(layout, Transpose::kNo,
-         n, n, alpha,
-         a_buffer, a_offset, a_ld,
-         x_buffer, x_offset, x_inc, beta,
-         y_buffer, y_offset, y_inc,
-         fast_kernels, fast_kernels,
-         is_upper, false, 0, 0);
+    // Make sure n dimension is larger than zero
+    if (n == 0) { throw BLASError(StatusCode::kInvalidDimension); }
+
+    // Test the matrix and the vector for validity
+    TestMatrixA(n, n, a_buffer, a_offset, a_ld);
+    TestVectorX(n, x_buffer, x_offset, x_inc);
+    TestVectorY(n, y_buffer, y_offset, y_inc);
+
+    // Set thread block size
+    size_t WGSX = 0, WGSY = 0, BLSX = 0, BLSY = 0;
+    WGSX = 64; WGSY = 4;
+    BLSX = ceilDiv(n, WGSX) * WGSX;
+    BLSY = WGSY;
+
+    std::vector<size_t> global, local;
+    global = std::vector<size_t>{BLSX, BLSY};
+    local  = std::vector<size_t>{WGSX, WGSY};
+
+    // Allocate memory for partial result
+    auto d_buffer = Buffer<T>(context_, a_ld * ceilDiv(n, WGSX));
+
+    // Start launch block multiplication routine
+    std::string kernel_name;
+    //kernel_name = (is_upper) ? "XsymvU" : "XsymvL";
+    kernel_name = "XsymvL";
+    auto kernel = Kernel(program_, kernel_name);
+
+    // Set the kernel arguments
+    kernel.SetArgument(0, static_cast<int>(n));
+    kernel.SetArgument(1, a_buffer());
+    kernel.SetArgument(2, static_cast<int>(a_offset));
+    kernel.SetArgument(3, static_cast<int>(a_ld));
+    kernel.SetArgument(4, x_buffer());
+    kernel.SetArgument(5, static_cast<int>(x_offset));
+    kernel.SetArgument(6, static_cast<int>(x_inc));
+    kernel.SetArgument(7, d_buffer());
+
+    // Launch the kernel
+    RunKernel(kernel, queue_, device_, global, local, event_);
+
+    // Start launch sum up result routine
+    // kernel_name = (is_upper) ? "XsymvSumU" : "XsymvSumL";
+    kernel_name = "XsymvSumL";
+    kernel = Kernel(program_, kernel_name);
+
+    // Set the kernel arguments
+    kernel.SetArgument(0, static_cast<int>(n));
+    kernel.SetArgument(1, GetRealArg(alpha));
+    kernel.SetArgument(2, static_cast<int>(a_offset));
+    kernel.SetArgument(3, static_cast<int>(a_ld));
+    kernel.SetArgument(4, GetRealArg(beta));
+    kernel.SetArgument(5, y_buffer());
+    kernel.SetArgument(6, static_cast<int>(y_offset));
+    kernel.SetArgument(7, static_cast<int>(y_inc));
+    kernel.SetArgument(8, d_buffer());
+
+    // Launch the kernel
+    RunKernel(kernel, queue_, device_, global, local, event_);
 }
 
 // =================================================================================================

@@ -23,23 +23,31 @@ namespace clblast {
 
 // See comment at top of file for a description of the class
 template <typename T>
-class Xsymv: public Xgemv<T> {
- public:
+class Xsymv : public Xgemv<T> {
+public:
+    // Uses the generic matrix-vector routine
+    using Xgemv<T>::MatVec;
 
-  // Uses the generic matrix-vector routine
-  using Xgemv<T>::MatVec;
+    // Uses methods and variables the regular Xgemm routine
+    using Xgemv<T>::routine_name_;
+    using Xgemv<T>::queue_;
+    using Xgemv<T>::context_;
+    using Xgemv<T>::device_;
+    using Xgemv<T>::program_;
+    using Xgemv<T>::db_;
+    using Xgemv<T>::event_;
 
-  // Constructor
-  Xsymv(Queue &queue, EventPointer event, const std::string &name = "SYMV");
+    // Constructor
+    Xsymv(Queue &queue, EventPointer event, const std::string &name = "SYMV");
 
-  // Templated-precision implementation of the routine
-  void DoSymv(const Layout layout, const Triangle triangle,
-              const size_t n,
-              const T alpha,
-              const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
-              const Buffer<T> &x_buffer, const size_t x_offset, const size_t x_inc,
-              const T beta,
-              const Buffer<T> &y_buffer, const size_t y_offset, const size_t y_inc);
+    // Templated-precision implementation of the routine
+    void DoSymv(const Layout layout, const Triangle triangle,
+                const size_t n,
+                const T alpha,
+                const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
+                const Buffer<T> &x_buffer, const size_t x_offset, const size_t x_inc,
+                const T beta,
+                const Buffer<T> &y_buffer, const size_t y_offset, const size_t y_inc);
 };
 
 // =================================================================================================

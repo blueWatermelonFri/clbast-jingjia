@@ -1,0 +1,277 @@
+R"(
+
+#define As16(i, j) As[i][j]
+
+#define As32(i, j) As[0][i * 32 + j]
+
+// Work_group size: wgsx = 64, wgsy = 4
+__kernel
+void XsymvL(const int n,
+            const __global real* restrict agm, const int a_offset, const int a_ld,
+            const __global real* restrict xgm, const int x_offset, const int x_inc,
+            __global real* restrict dgm) {
+    
+    const int wgs_x = get_local_size(0);
+    const int wgs_y = get_local_size(1);
+
+    const int lid_x = get_local_id(0);
+    const int lid_y = get_local_id(1);
+    const int lid   = lid_x + lid_y * wgs_x;
+
+    const int blk     = get_group_id(0);
+    const int blocks  = get_num_groups(0);
+    const int blk_ind = blk * wgs_x;
+    const int ind     = blk_ind + lid_x;
+
+    const int rest = (blk == blocks - 1 ? (n % wgs_x) : 0);
+    const int half_wgs_x = wgs_x / 2;
+    const int quat_wgs_x = wgs_x / 4;
+
+    __local real As[16][64];
+    __local real Xs[64];
+
+    // Load 64x1 block xgm(blk_ind + lid_x) into Xs
+    xgm += (blk_ind + lid_x) * x_inc + x_offset;
+    if (lid_y == 0) {
+        if (rest == 0 || lid_x < rest) {
+            Xs[lid_x] = xgm[0];
+        }
+        else {
+            SetToZero(Xs[lid_x]);
+        }
+    }
+
+    // Use 32x8 thread group to compute
+    const int lid_x2 = lid % (half_wgs_x);
+    const int lid_y2 = lid / (half_wgs_x);
+
+    agm += blk_ind;
+    agm += lid_y2 * a_ld + lid_x2;
+    agm += blk_ind * a_ld;
+
+    for (int j = 0; j < half_wgs_x; j += 8) {
+        if (lid_y2 + j < rest) {
+            As32(lid_x2, lid_y2 + j) = agm[j * a_ld];
+        }
+        else {
+            SetToZero(As32(lid_x2, lid_y2 + j));
+        }
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    #pragma unroll
+    for (int j = lid_y2 * 4; j < lid_y2 * 4 + 4; j += 1) {
+        if (j < lid_x2) {
+            As32(lid_x2, j) = As32(j, lid_x2);
+        }
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    real psum;
+    SetToZero(psum);
+
+    #pragma unroll
+    for (int j = 0; j < 4; j += 1) {
+        psum += As32(lid_y2 * 4 + j, lid_x2) * Xs[lid_y2 * 4 + j];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    As32(lid_y2, lid_x2) = psum;
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Sum up rest row sum
+    real total;
+    SetToZero(total);
+    if (lid_y2 == 0) {
+        total = As32(0, lid_x2) + As32(1, lid_x2)
+              + As32(2, lid_x2) + As32(3, lid_x2)
+              + As32(4, lid_x2) + As32(5, lid_x2)
+              + As32(6, lid_x2) + As32(7, lid_x2);
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Use 32x8 to compute next 32x32 diag block
+    agm += half_wgs_x + half_wgs_x * a_ld;
+
+    #pragma unroll
+    for (int j = 0; j < half_wgs_x; j += 8) {
+        if (lid_y2 + j + half_wgs_x < rest) {
+            As32(lid_x2, lid_y2 + j) = agm[j * a_ld];
+        }
+        else {
+            SetToZero(As32(lid_x2, lid_y2 + j));
+        }
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    #pragma unroll
+    for (int j = lid_y2 * 4; j < lid_y2 * 4 + 4; j += 1) {
+        if (j < lid_x2) {
+            As32(lid_x2, j) = As32(j, lid_x2);
+        }
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    SetToZero(psum);
+    #pragma unroll
+    for (int j = 0; j < 4; j += 1) {
+        psum += As32(lid_y2 * 4 + j, lid_x2) * Xs[half_wgs_x + lid_y2 * 4 + j];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    As32(lid_y2, lid_x2) = psum;
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Sum up partial row sum
+    if (lid_y2 == 1) {
+        total = As32(0, lid_x2) + As32(1, lid_x2)
+              + As32(2, lid_x2) + As32(3, lid_x2)
+              + As32(4, lid_x2) + As32(5, lid_x2)
+              + As32(6, lid_x2) + As32(7, lid_x2);
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Use 32x8 to compute off-diag block
+    agm -= half_wgs_x;
+    #pragma unroll
+    for (int j = 0; j < half_wgs_x; j += 8) {
+        if (lid_y2 + j + half_wgs_x < rest) {
+            As32(lid_x2, lid_y2 + j) = agm[j * a_ld];
+        }
+        else {
+            SetToZero(As32(lid_x2, lid_y2 + j));
+        }
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    SetToZero(psum);
+    #pragma unroll
+    for (int j = 0; j < 4; j += 1) {
+        psum += As32(lid_y2 + j * 8, lid_x2) * Xs[j * 8 + lid_y2];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    real psum_t;
+    SetToZero(psum_t);
+    #pragma unroll
+    for (int j = 0; j < 4; j += 1) {
+        psum_t += As32(lid_x2, lid_y2 * 4 + j) * Xs[half_wgs_x + lid_y2* 4 + j];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Store rest sum for non-transposed 32x32 block
+    As32(lid_y2, lid_x2) = psum;
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Sum up the rest row sums
+    if (lid_y2 == 1) {
+        total = total
+              + As32(0, lid_x2) + As32(1, lid_x2)
+              + As32(2, lid_x2) + As32(3, lid_x2)
+              + As32(4, lid_x2) + As32(5, lid_x2)
+              + As32(6, lid_x2) + As32(7, lid_x2);
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    As32(lid_y2, lid_x2) = psum_t;
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    if (lid_y2 == 0) {
+        total = total
+              + As32(0, lid_x2) + As32(1, lid_x2)
+              + As32(2, lid_x2) + As32(3, lid_x2)
+              + As32(4, lid_x2) + As32(5, lid_x2)
+              + As32(6, lid_x2) + As32(7, lid_x2);
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // Move to leftmost 64x64 block in block row
+    agm -= blk_ind;
+    agm -= lid_y2 * a_ld + lid_x2;
+    agm += lid_x * a_ld + 4 * lid_y;
+    xgm -= blk_ind * x_inc;
+
+    __local real Xt[64];
+    __private real At[4];
+    __private real psums_t[4];
+
+    // 16x16 group
+    const int lid_x4 = lid % quat_wgs_x;
+    const int lid_y4 = lid / quat_wgs_x;
+
+    for (int jj = 0; jj < blk; jj += 1) {
+        if (lid_y == 0) {
+            Xt[lid_x] = xgm[jj * 64 * x_inc];
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+
+        for (int k = 0; k < 4; k += 1) {
+            
+            #pragma unroll
+            for (int j = 0; j < 4; j += 1) {
+                At[j] = agm[j];
+            }
+
+            #pragma unroll
+            for (int j = 0; j < 4; j += 1) {
+                total += At[j] * Xt[quat_wgs_x * k + lid_y * 4 + j];
+                As16(lid_y * 4 + j, lid_x) = At[j] * Xs[lid_x];
+            }
+            barrier(CLK_LOCAL_MEM_FENCE);
+
+            SetToZero(psum_t);
+            #pragma unroll
+            for (int j = 0; j < 4; j += 1) {
+                psum_t += As16(lid_x4, lid_y4 * 4 + j);
+            }
+            barrier(CLK_LOCAL_MEM_FENCE);
+
+            psums_t[k] = psum_t;
+
+            agm += quat_wgs_x;
+        }
+
+        #pragma unroll
+        for (int k = 0; k < 4; k += 1) {
+            As16(lid_x4, lid_y4 + quat_wgs_x * k) = psums_t[k];
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+
+        if (lid_y4 < 4) {
+            int lid_y4_nb4 = lid_y4 * quat_wgs_x;
+            psum_t = As16(lid_y4,  0 + lid_y4_nb4) + As16(lid_y4,  1 + lid_y4_nb4)
+                   + As16(lid_y4,  2 + lid_y4_nb4) + As16(lid_y4,  3 + lid_y4_nb4)
+                   + As16(lid_y4,  4 + lid_y4_nb4) + As16(lid_y4,  5 + lid_y4_nb4)
+                   + As16(lid_y4,  6 + lid_y4_nb4) + As16(lid_y4,  7 + lid_y4_nb4)
+                   + As16(lid_y4,  8 + lid_y4_nb4) + As16(lid_y4,  9 + lid_y4_nb4)
+                   + As16(lid_y4, 10 + lid_y4_nb4) + As16(lid_y4, 11 + lid_y4_nb4)
+                   + As16(lid_y4, 12 + lid_y4_nb4) + As16(lid_y4, 13 + lid_y4_nb4)
+                   + As16(lid_y4, 14 + lid_y4_nb4) + As16(lid_y4, 15 + lid_y4_nb4);
+            dgm[jj * wgs_x + lid_x4 + lid_y4_nb4] = psum_t;
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+
+    As16(lid_y, lid_x) = total;
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    if (lid_y == 0 && (rest == 0 || lid_x < rest)) {
+        total = As16(0, lid_x)
+              + As16(1, lid_x)
+              + As16(2, lid_x)
+              + As16(3, lid_x);
+        dgm[blk * wgs_x + lid_x] = total;
+    }
+}
+
+__kernel
+void XsymvSumL(const int n,
+               const real_arg arg_alpha,
+               const int a_offset, const int a_ld,
+               const real_arg arg_beta,
+               __global real * ygm, const int y_offset, const int y_inc,
+               __global real * dgm) {
+    
+}
+
+)"

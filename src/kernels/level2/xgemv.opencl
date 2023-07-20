@@ -215,9 +215,9 @@ __kernel void XgemvRow(const int m, const int n,
     // load glocal vector x to local_x.
     // number of scalars.
     const int REAL_WPL = (block_n == num_blocks - 1) ? (last_block_len) : WPL;
-      for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
-        local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i) * x_inc + x_offset];
-      }
+    for (i = lid; i < REAL_WPL/VEC_SIZE; i += WGSX * WGSY) {
+      local_x[i] = xgm_v[(block_n * WPL / VEC_SIZE + i) * x_inc + x_offset];
+    }
     // Synchronizes all threads in a workgroup
     barrier(CLK_LOCAL_MEM_FENCE);
   
