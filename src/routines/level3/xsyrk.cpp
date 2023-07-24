@@ -13,7 +13,7 @@
 
 #include "routines/level3/xsyrk.hpp"
 #include "routines/level3/xgemm.hpp"
-
+#include "routines/level3/xgemm_syrk.hpp"
 #include <string>
 #include <vector>
 
@@ -42,7 +42,7 @@ Xsyrk<T>::Xsyrk(Queue &queue, EventPointer event, const std::string &name):
 
 // The main routine
 template <typename T>
-void Xsyrk<T>::DoSyrk(const Layout layout, const Triangle triangle, const Transpose a_transpose,
+void Xsyrk<T>::DoSyrkOld(const Layout layout, const Triangle triangle, const Transpose a_transpose,
                       const size_t n, const size_t k,
                       const T alpha,
                       const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
@@ -55,6 +55,53 @@ void Xsyrk<T>::DoSyrk(const Layout layout, const Triangle triangle, const Transp
   SyrkAB(layout, triangle, a_transpose, b_transpose, n, k, alpha,
          a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, beta, c_buffer, c_offset, c_ld, event_);
 }
+
+
+// The main routine
+template <typename T>
+void Xsyrk<T>::DoSyrk(const Layout layout, const Triangle triangle, const Transpose a_transpose,
+                      const size_t n, const size_t k,
+                      const T alpha,
+                      const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
+                      const T beta,
+                      const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld) {
+  const auto b_transpose = (a_transpose != Transpose::kNo) ? Transpose::kNo : Transpose::kYes;
+  const auto b_buffer = a_buffer;
+  const auto b_offset = a_offset;
+  const auto b_ld = a_ld;
+  if(n>=512){
+    cl_mem temp_buffer =nullptr;
+    //if((std::is_same<T, float2>::value)||(std::is_same<T, float>::value)){
+    //printf("run complex float in syrk!!\n");
+    auto routine = XgemmSyrk<T>(queue_, event_);
+    const auto temp_buffer_provided = temp_buffer != nullptr;
+    auto temp_buffer_cpp = temp_buffer_provided ? Buffer<T>(temp_buffer) : Buffer<T>(nullptr);
+    routine.DoGemmSYRK(layout, triangle, 
+                  a_transpose, b_transpose, n , n,  k,
+                  alpha,
+                  a_buffer, a_offset, a_ld,
+                  b_buffer,  b_offset, b_ld,
+                  beta,
+                  c_buffer,  c_offset, c_ld,
+                  temp_buffer_cpp, temp_buffer_provided, event_);
+  }
+  else{
+      SyrkAB(layout, triangle, a_transpose, b_transpose, n, k, alpha,
+         a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, beta, c_buffer, c_offset, c_ld, event_);
+  }
+    // if(status ==StatusCode::kSuccess){
+    //   printf("run gemm success in syrk!\n");
+    // }
+    // else{
+    //   printf("run gemm failed in syrk! error=%z\n",status);
+    // }
+  // }
+  // else{
+  //   SyrkAB(layout, triangle, a_transpose, b_transpose, n, k, alpha,
+  //         a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, beta, c_buffer, c_offset, c_ld, event_);
+  // }
+}
+
 
 template <typename T>
 void Xsyrk<T>::SyrkAB(const Layout layout, const Triangle triangle, const Transpose a_transpose, const Transpose b_transpose,
