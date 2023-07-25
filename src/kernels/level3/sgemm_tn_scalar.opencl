@@ -63,7 +63,7 @@ __kernel void sgemm_tn_non_aligned(const int kSizeM, const int kSizeN, const int
             apd0[0] = (float4)(0.0f,0.0f,0.0f,0.0f);
             apd0[1] = (float4)(0.0f,0.0f,0.0f,0.0f);
 
-            const int a_tmp_index = (ki + thread_y) + (block_index_y * BLOCK_SIZE + thread_x) * a_ld;
+            const int a_tmp_index = (ki + thread_y) + (block_index_y * BLOCK_SIZE + thread_x) * a_ld + a_offset;
             if((ki + thread_y) < kSizeK){
                 const int4 y_index = (int4)block_index_y * BLOCK_SIZE + thread_x;
                 int4 delta   = (int4)(0,16,32,48);
@@ -87,7 +87,7 @@ __kernel void sgemm_tn_non_aligned(const int kSizeM, const int kSizeN, const int
             alm[(thread_y) * 32 + thread_x + 16] = apd0[1];
 
 
-            const int b_tmp_index = (ki + thread_y) + (block_index_x * BLOCK_SIZE + thread_x) * b_ld ;
+            const int b_tmp_index = (ki + thread_y) + (block_index_x * BLOCK_SIZE + thread_x) * b_ld + b_offset ;
             if((ki + thread_y) < kSizeK){
                 const int4 y_index = (int4)block_index_x * BLOCK_SIZE + thread_x;
                 int4 delta   = (int4)(0,16,32,48);
@@ -140,7 +140,7 @@ __kernel void sgemm_tn_non_aligned(const int kSizeM, const int kSizeN, const int
         }
         barrier(CLK_LOCAL_MEM_FENCE);
         
-        int g_index = (block_index_x * BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_y * BLOCK_SIZE;
+        int g_index = (block_index_x * BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_y * BLOCK_SIZE + c_offset;
         const int4 step_index   = (int4)(0,(16) * c_ld,(32) * c_ld,(48) * c_ld);
         const int4 step_index16 = (int4)((64) * c_ld,(80) * c_ld,(96) * c_ld,(112) * c_ld);
         float* g_cgm_ptr = (float*)cgm;
@@ -283,7 +283,7 @@ __kernel void sgemm_tn(const int kSizeM, const int kSizeN, const int kSizeK,
             apd0[0] = (float4)(0.0f,0.0f,0.0f,0.0f);
             apd0[1] = (float4)(0.0f,0.0f,0.0f,0.0f);
 
-            const int a_tmp_index = (ki + thread_y) + (block_index_y * BLOCK_SIZE + thread_x) * a_ld;
+            const int a_tmp_index = (ki + thread_y) + (block_index_y * BLOCK_SIZE + thread_x) * a_ld + a_offset;
             int4 delta   = (int4)(0,16,32,48);
             int4 tmp4 = delta * a_ld + (int4)a_tmp_index;
             apd0[0].x = g_agm_ptr[tmp4.x];
@@ -301,7 +301,7 @@ __kernel void sgemm_tn(const int kSizeM, const int kSizeN, const int kSizeK,
             alm[(thread_y) * 32 + thread_x + 16] = apd0[1];
             barrier(CLK_LOCAL_MEM_FENCE);
 
-            const int b_tmp_index = (ki + thread_y) + (block_index_x * BLOCK_SIZE + thread_x) * b_ld ;
+            const int b_tmp_index = (ki + thread_y) + (block_index_x * BLOCK_SIZE + thread_x) * b_ld + b_offset ;
             delta   = (int4)(0,16,32,48);
             tmp4 = delta * b_ld + (int4)b_tmp_index;
             apd0[0].x = g_bgm_ptr[tmp4.x];
@@ -346,7 +346,7 @@ __kernel void sgemm_tn(const int kSizeM, const int kSizeN, const int kSizeK,
         }
         barrier(CLK_LOCAL_MEM_FENCE);
         
-        int g_index = (block_index_x * BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_y * BLOCK_SIZE;
+        int g_index = (block_index_x * BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_y * BLOCK_SIZE + c_offset;
         const int4 step_index   = (int4)(0,(16) * c_ld,(32) * c_ld,(48) * c_ld);
         const int4 step_index16 = (int4)((64) * c_ld,(80) * c_ld,(96) * c_ld,(112) * c_ld);
         float* g_cgm_ptr = (float*)cgm;
