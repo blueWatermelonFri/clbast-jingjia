@@ -7,8 +7,8 @@ using namespace clblast;
 using namespace utility;
 
 
-//#include "CGEMM_NN.opencl"
-#include "CGEMM_NN_SCALAR.opencl"
+#include "CGEMM_NN.opencl"
+
 namespace
 {
     class CGEMMKernelNN final : public ICGEMMKernel
@@ -49,8 +49,8 @@ namespace
             if (mnk_blocked && mnk_packed && vec_ldx)
                 return KER_ALIGNED_PACKED_BLOCKED;
 
-            // if (mnk_packed && vec_ldx)
-            //     return KER_ALIGNED_PACKED;
+            if (mnk_packed && vec_ldx)
+                return KER_ALIGNED_PACKED;
 
             return KER_NORMAL;
         }

@@ -6,8 +6,8 @@ using namespace clblast;
 using namespace utility;
 
 
-//#include "CGEMM_TT.opencl"
-#include "CGEMM_TT_SCALAR.opencl"
+#include "CGEMM_TT.opencl"
+
 
 namespace
 {
@@ -50,8 +50,8 @@ namespace
             if (mnk_blocked && mnk_packed && vec_ldx)
                 return KER_ALIGNED_PACKED_BLOCKED;
 
-            // if (mnk_packed && vec_ldx)
-            //     return KER_ALIGNED_PACKED;
+            if (mnk_packed && vec_ldx)
+                return KER_ALIGNED_PACKED;
 
             return KER_NORMAL;
         }

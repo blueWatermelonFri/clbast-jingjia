@@ -4,8 +4,8 @@
 using namespace clblast;
 using namespace utility;
 
-//#include "CGEMM_TN.opencl"
-#include "CGEMM_TN_SCALAR.opencl"
+#include "CGEMM_TN.opencl"
+
 namespace
 {
     class CGEMMKernelTN final : public ICGEMMKernel
@@ -47,30 +47,33 @@ namespace
             if (mnk_blocked && mnk_packed && vec_ldx)
                 return KER_ALIGNED_PACKED_BLOCKED;
 
+            if (mnk_packed && vec_ldx)
+                return KER_ALIGNED_PACKED;
+
             return KER_NORMAL;
         }
 
         virtual size_t GetBlockingDx() override
         {
-            return CGEMM_TN_LBSizeDX;
+            return CGEMM_NT_LBSizeDX;
         }
         virtual size_t GetBlockingDy() override
         {
-            return CGEMM_TN_LBSizeDY;
+            return CGEMM_NT_LBSizeDY;
         }
 
         virtual size_t GetBlockingDk() override
         {
-            return CGEMM_TN_LBSizeDK;
+            return CGEMM_NT_LBSizeDK;
         }
 
         virtual size_t GetThreadingDx() override
         {
-            return CGEMM_TN_LThreadX;
+            return CGEMM_NT_LThreadX;
         }
         virtual size_t GetThreadingDy() override
         {
-            return CGEMM_TN_LThreadY;
+            return CGEMM_NT_LThreadY;
         }
 
         virtual const char *GetCLSource() override
