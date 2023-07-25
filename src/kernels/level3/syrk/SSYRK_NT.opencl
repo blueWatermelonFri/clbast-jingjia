@@ -145,7 +145,7 @@ __kernel void sgemm_nt_scalar_lower(const int kSizeM, const int kSizeN, const in
         }
         barrier(CLK_LOCAL_MEM_FENCE);
         
-        int g_index = (block_index_x * BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_y * BLOCK_SIZE + a_offset;
+        int g_index = (block_index_x * BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_y * BLOCK_SIZE + c_offset;
         const int4 step_index   = (int4)(0,(16) * c_ld,(32) * c_ld,(48) * c_ld);
         const int4 step_index16 = (int4)((64) * c_ld,(80) * c_ld,(96) * c_ld,(112) * c_ld);
         float* g_cgm_ptr = (float*)cgm;
