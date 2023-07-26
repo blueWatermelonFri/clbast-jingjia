@@ -28,7 +28,7 @@ Xsyr2k<T>::Xsyr2k(Queue &queue, EventPointer event, const std::string &name):
 
 // =================================================================================================
 
-// The main routine
+// 原始clblast routine
 template <typename T>
 void Xsyr2k<T>::DoSyr2kOld(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
                         const size_t n, const size_t k,
@@ -56,7 +56,7 @@ void Xsyr2k<T>::DoSyr2kOld(const Layout layout, const Triangle triangle, const T
 
 // =================================================================================================
 
-
+//该routine是优化后的clblast 实现，两次调用syrk
 template <typename T>
 void Xsyr2k<T>::DoSyr2k(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
                         const size_t n, const size_t k,

@@ -27,7 +27,8 @@ static const char *CGEMMTNSource = R"(
 #define VEC_DIM_M 4
 #define VEC_DIM_K 2
 
-
+//deal  A^T * A + C
+//该kernel用于处理C为下三角的情况
 //---------------------------------lower---------------------------
 __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
     const int kSizeM, const int kSizeN, const int kSizeK,
@@ -129,15 +130,16 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
 		const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
 
 		//judge lower triangle or  upper triangle
+		//针对每个复数，判断是在矩阵的上三角还是下三角
 		int4 row_mc = (int4)(block_index_ylo * C_BLOCK_SIZE + thread_y) + (int4)(0, 32, 0, 32);
 		int4 col_mc = (int4)(block_index_xlo * C_BLOCK_SIZE + thread_x) + (int4)(0, 0, 32, 32);
 		const int4 offset_c = (int4)(0, 0, 16, 16);
 		const int4 row_id = (row_mc + offset_c);
 		const int4 col_id = (col_mc + (int4)(0, 16, 0, 16));
-		const int4 judge0 = (int4)(row_id.x) >= col_id;
-		const int4 judge1 = (int4)(row_id.z) >= col_id;
-		const int4 judge2 = (int4)(row_id.y) >= col_id;
-		const int4 judge3 = (int4)(row_id.w) >= col_id;
+		const int4 judge0 = (int4)(row_id.x) >= col_id;//判断第一行四个数据是否在下三角
+		const int4 judge1 = (int4)(row_id.z) >= col_id;//判断第二行四个数据是否在下三角
+		const int4 judge2 = (int4)(row_id.y) >= col_id;//判断第三行四个数据是否在下三角
+		const int4 judge3 = (int4)(row_id.w) >= col_id;//判断第四行的四个数据是否在下三角
 
 
 		cpd[0] = reg_factor.xyxy * cpd[0].xxzz + reg_nfactor.xyxy * cpd[0].yyww;
@@ -188,6 +190,7 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
 		cpd[6] += reg_mc[6];
 		cpd[7] += reg_mc[7];
 
+		//存储时，对每个元素进行判断，如果是下三角，则存储到global
 		if(judge0.x ) g_cgm_ptr[tmp_index.x + step_index.x] = cpd[0].xy;
         if(judge0.y ) g_cgm_ptr[tmp_index.x + step_index.y] = cpd[1].xy;
         if(judge0.z ) g_cgm_ptr[tmp_index.x + step_index.z] = cpd[4].xy;
@@ -209,7 +212,8 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
         if(judge3.w ) g_cgm_ptr[tmp_index.w + step_index.w] = cpd[7].zw;
 }
 
-
+//该kernel与上一个相似，只计算上三角区域的数据，并且只将上三角数据存储到C矩阵（global）
+//该kernel是对齐的（128的倍数）
 //-----------------------------------------upper----------------------------------------------
 __kernel void KernelCGEMM_TN_PackedAlignedOpt_upper(
     const int kSizeM, const int kSizeN, const int kSizeK,
@@ -398,6 +402,7 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_upper(
 
 
 //-------------------------------KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower--------------------
+//该kernel是非对其的，用于处理下三角。矩阵乘时，通过模拟的方法只计算下三角区域，并将下三角区域的数据存储到C中（global）
 //-----=-------------------------lower new-----------------------------
 __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
     const int kSizeM, const int kSizeN, const int kSizeK,
@@ -513,12 +518,12 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
 
 
 		//judge lower triangle or  upper triangle
-		const int4 row_mc = (int4)(block_index_yl * C_BLOCK_SIZE + thread_y) + (int4)(0, 32, 0, 32);
+		const int4 row_mc = (int4)(block_index_yl * C_BLOCK_SIZE + thread_y) + (int4)(0, 32, 0, 32);//编号顺序是左上角、左下角、右上角、右下角
 		const int4 col_mc = (int4)(block_index_xl * C_BLOCK_SIZE + thread_x) + (int4)(0, 0, 32, 32);
 		const int4 offset_c = (int4)(0, 0, 16, 16);
 		const int4 row_id = row_mc + offset_c;
 		const int4 col_id = col_mc + (int4)(0, 16, 0, 16);
-		int4 judge0 = (int4)(row_id.x) >= col_id;
+		int4 judge0 = (int4)(row_id.x) >= col_id;//判断第一行四个数据是否在下三角
 		int4 judge1 = (int4)(row_id.z) >= col_id;
 		int4 judge2 = (int4)(row_id.y) >= col_id;
 		int4 judge3 = (int4)(row_id.w) >= col_id;

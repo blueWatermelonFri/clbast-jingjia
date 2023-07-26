@@ -1,5 +1,5 @@
 R"(
-
+//用于处理half类型的syrk,该kernel是用于处理下三角区域
 __kernel void hgemmnt_lower(const int kSizeM, const int kSizeN, const int kSizeK,
                       const half arg_alpha, const half arg_beta,
                       const __global half8* agm, const int a_offset,
@@ -127,6 +127,7 @@ __kernel void hgemmnt_lower(const int kSizeM, const int kSizeN, const int kSizeK
             ngrid * J_H_WGDN;
         int cid = idm + idn * c_ld + c_offset;
         int cpdid = _ni;
+        //以下四行代码用于判断是否在上/下三角区域，并且没有出矩形边界
         int4 m_up = (int4)(idm) + (int4)(0,1,2,3);
         int4 m_low = (int4)(idm) + (int4)(J_H_MDIMCD * J_VW) +  (int4)(0,1,2,3);
         int4 m_up_ = (m_up < (int4)(kSizeM)) & (m_up >= (int4)(idn));
@@ -224,7 +225,7 @@ __kernel void hgemmnt_lower(const int kSizeM, const int kSizeN, const int kSizeK
     }
 }
 
-
+//与上一个kernel功能类型，只是换成了处理上三角区域。判断条件改为<=即可
 __kernel void hgemmnt_upper(const int kSizeM, const int kSizeN, const int kSizeK,
                       const half arg_alpha, const half arg_beta,
                       const __global half8* agm, const int a_offset,

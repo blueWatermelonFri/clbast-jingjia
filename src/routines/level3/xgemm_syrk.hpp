@@ -10,7 +10,7 @@
 // This file implements the Xgemm routine. The precision is implemented using a template argument.
 //
 // =================================================================================================
-
+//声明XgemmSyrk类，该类主要用于实现调用三种数据类型的kernel函数，实现矩阵乘法推理，并且只计算上/下三角部分。
 #ifndef CLBLAST_ROUTINES_XGEMMSYRK_H_
 #define CLBLAST_ROUTINES_XGEMMSYRK_H_
 

@@ -107,13 +107,14 @@ __kernel void hgemm_indirect_lower(const int kSizeM, const int kSizeN, const int
             ngrid * J_H_VV_WGDN;
         int cid = idm + idn * c_ld + c_offset;
         int cpdid = _ni;
+        //判断在上三角区域还是下三角区域
         int4 m_up = (int4)(idm) + (int4)(0,1,2,3);
         int4 m_low = (int4)(idm) + (int4)(J_H_VV_MDIMCD * J_VV_VW) +  (int4)(0,1,2,3);
-        int4 m_up_ = (m_up < (int4)(m)) & (m_up >= (int4)(idn));
-        int4 m_low_ = (m_low < (int4)(m)) & (m_low >= (int4)(idn));
+        int4 m_up_ = (m_up < (int4)(m)) & (m_up >= (int4)(idn));//不超出矩阵边界并且在下三角区域
+        int4 m_low_ = (m_low < (int4)(m)) & (m_low >= (int4)(idn));//不超出矩阵边界并且在下三角区域
         if (idn < n) {
             // Only this way we can
-            if (m_up_.x) {
+            if (m_up_.x) {//不同于hgemm，判断条件更改（包含了三角区域判断）
                 __private float c = vload_half(cid, cgm);
                 vstore_half(alpha * cpd0[cpdid].x + beta * c, cid, cgm);
             }
@@ -367,10 +368,10 @@ __kernel void hgemm_indirect_upper(const int kSizeM, const int kSizeN, const int
             ngrid * J_H_VV_WGDN;
         int cid = idm + idn * c_ld + c_offset;
         int cpdid = _ni - 4;
-        int4 m_up = (int4)(idm) + (int4)(0,1,2,3);
-        int4 m_low = (int4)(idm) + (int4)(J_H_VV_MDIMCD * J_VV_VW) +  (int4)(0,1,2,3);
-        int4 m_up_ = (m_up < (int4)(m)) & (m_up <= (int4)(idn));
-        int4 m_low_ = (m_low < (int4)(m)) & (m_low <= (int4)(idn));
+        int4 m_up = (int4)(idm) + (int4)(0,1,2,3);//判断上半部分的数据位置
+        int4 m_low = (int4)(idm) + (int4)(J_H_VV_MDIMCD * J_VV_VW) +  (int4)(0,1,2,3);//判断下半部分的数据位置
+        int4 m_up_ = (m_up < (int4)(m)) & (m_up <= (int4)(idn));//不超出矩阵边界并且在上三角区域
+        int4 m_low_ = (m_low < (int4)(m)) & (m_low <= (int4)(idn));//不超出矩阵边界并且在上三角区域
         if (idn < n) {
             // Only this way we can
             if (m_up_.x) {

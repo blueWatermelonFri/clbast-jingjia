@@ -5,7 +5,7 @@ using namespace clblast;
 using namespace utility;
 
 #include "CSYRK_TN.opencl"
-
+//该文件实现syrk 在复数类型和TN情况下不同kernel name的选择，同时实现global dim 和block dim的计算。
 namespace
 {
     class CGEMMKernelTN_SYRK final : public ICGEMMKernel_SYRK

@@ -9,7 +9,7 @@ using namespace utility;
 
 
 #include "CSYRK_NT.opencl"
-
+//CGEMMKernelNT_SYRK is used to get kernel name 、global dim 、local dim
 namespace
 {
     class CGEMMKernelNT_SYRK final : public ICGEMMKernel_SYRK

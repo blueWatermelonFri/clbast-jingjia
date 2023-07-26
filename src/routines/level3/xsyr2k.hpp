@@ -35,7 +35,7 @@ public:
   // Constructor
   Xsyr2k(Queue &queue, EventPointer event, const std::string &name = "SYR2K");
 
-  // Templated-precision implementation of the routine
+  // 优化后syr2k算子的routine实现
   void DoSyr2k(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
                const size_t n, const size_t k,
                const T alpha,
@@ -43,7 +43,7 @@ public:
                const Buffer<T> &b_buffer, const size_t b_offset, const size_t b_ld,
                const T beta,
                const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld);
-
+  //DoSyr2kOld 是原始clblast中syr2k算子的routine实现 
   void DoSyr2kOld(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
                const size_t n, const size_t k,
                const T alpha,

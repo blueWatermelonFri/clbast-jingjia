@@ -31,20 +31,21 @@ class Xsyrk: public Routine {
   Xsyrk(Queue &queue, EventPointer event, const std::string &name = "SYRK");
 
   // Templated-precision implementation of the routine
+  //DoSyrk函数内部实例化XgemmSyrk对象，并调用对应的矩阵乘法函数。
   void DoSyrk(const Layout layout, const Triangle triangle, const Transpose a_transpose,
               const size_t n, const size_t k,
               const T alpha,
               const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
               const T beta,
               const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld);
-  //
+  //DoSyrkOld是原始clblast实现
   void DoSyrkOld(const Layout layout, const Triangle triangle, const Transpose a_transpose,
               const size_t n, const size_t k,
               const T alpha,
               const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
               const T beta,
               const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld);
-  // Helper function to be reused for SYR2K
+  // Helper function to be reused for SYR2K  SyrkAB是原始clblast实现，保留原有路径
   void SyrkAB(const Layout layout, const Triangle triangle, const Transpose a_transpose, const Transpose b_transpose,
               const size_t n, const size_t k,
               const T alpha,

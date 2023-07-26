@@ -1,5 +1,5 @@
 R"(
-//#define PRECISION 32
+//该kernel用于处理float类型，并且是A* A^T + C的情况。
 #define realMD float4
 #define real float
 #define K_DIM_SIZE 16
@@ -426,7 +426,7 @@ __kernel void sgemm_nt_lower(const int kSizeM, const int kSizeN, const int kSize
         
 }
 
-
+//目前，该kernel非对其版本，用于处理C是上三角的情况。
 __kernel void sgemm_nt_scalar_upper(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
@@ -577,7 +577,7 @@ __kernel void sgemm_nt_scalar_upper(const int kSizeM, const int kSizeN, const in
                 const int4 x_index = block_index_x * BLOCK_SIZE + thread_x;
                 x_delta += x_index;
                 int4 N_index = x_delta;
-                x_delta = (x_delta < kSizeN)&((int4)(M_index.x) <= N_index);
+                x_delta = (x_delta < kSizeN)&((int4)(M_index.x) <= N_index);//判越界和是否在上三角区域。
                 if(x_delta.x ) g_cgm_ptr[tmp_index.x]                  = arg_alpha * cpd0[i].x + arg_beta * g_cgm_ptr[tmp_index.x] ;
                 if(x_delta.y) g_cgm_ptr[tmp_index.x + step_index.y]   = arg_alpha * cpd1[i].x + arg_beta * g_cgm_ptr[tmp_index.x + step_index.y] ;
                 if(x_delta.z) g_cgm_ptr[tmp_index.x + step_index.z]   = arg_alpha * cpd2[i].x + arg_beta * g_cgm_ptr[tmp_index.x + step_index.z] ;
@@ -657,6 +657,8 @@ __kernel void sgemm_nt_scalar_upper(const int kSizeM, const int kSizeN, const in
        
         
 }
+
+
 __kernel void sgemm_nt_upper(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,

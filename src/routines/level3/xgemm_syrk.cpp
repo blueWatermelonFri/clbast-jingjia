@@ -3,14 +3,10 @@
 // This file is part of the CLBlast project. The project is licensed under Apache Version 2.0. This
 // project loosely follows the Google C++ styleguide and uses a tab-size of two spaces and a max-
 // width of 100 characters per line.
-//
-// Author(s):
-//   Cedric Nugteren <www.cedricnugteren.nl>
-//
 // This file implements the Xgemm class (see the header for information about the class).
 //
 // =================================================================================================
-
+//该文件实现XgemmSyrk类的成员函数，包括half、float和complex float三种类型的矩阵乘法成员函数（只算上/下三角部分）。
 #include "routines/level3/xgemm_syrk.hpp"
 
 #include <string>
@@ -51,6 +47,7 @@ namespace clblast
 // #include "../../kernels/level3/sgemm_tt.opencl"
 // #include "../../kernels/level3/sgemm_tn.opencl"
 //--------------------float------------------------
+//以下分别是float、half和cfloat三种类型的kernel文件路径
 #include "../../kernels/level3/syrk/SSYRK_NT.opencl"
 #include "../../kernels/level3/syrk/SSYRK_TN.opencl"
 //---------------------half -----------------------
@@ -299,7 +296,7 @@ namespace clblast
         std::vector<int>gid_y(real_total_block);
         std::vector<int>gid_x(real_total_block);
         int idex_id=0;
-        if(rj_triangle==Triangle::kLower) {
+        if(rj_triangle==Triangle::kLower) {//如果是下三角，则将下三角区域划分成多个block，并依次对每一行的block进行编号
           for(int i=0;i<num_block_y;i++)
           {
             for(int j=0;j<=i;j++){
@@ -310,7 +307,7 @@ namespace clblast
           }
         }
         else{
-          for(int i=0;i<num_block_y;i++)
+          for(int i=0;i<num_block_y;i++)//如果是上三角，则将上三角区域划分成多个block，并依次对每一行的block进行编号
           {
             for(int j=i;j<num_block_y;j++){
               gid_y[idex_id]=i;
@@ -319,14 +316,15 @@ namespace clblast
             }
           }
         }
-        auto gid_y_buffer = Buffer<int>(context_,real_total_block);
+        auto gid_y_buffer = Buffer<int>(context_,real_total_block);//申明存储x,y维方向编号的buffer
         auto gid_x_buffer = Buffer<int>(context_,real_total_block);
 
-        gid_y_buffer.Write(queue_, real_total_block, gid_y);
+        gid_y_buffer.Write(queue_, real_total_block, gid_y);//将编号的数据写入到buffer
         gid_x_buffer.Write(queue_, real_total_block, gid_x);
-        kernel.SetArgument(args++, gid_y_buffer);
+        kernel.SetArgument(args++, gid_y_buffer);//将buffer数据传进kernel里面
         kernel.SetArgument(args++, gid_x_buffer);
         //--------------------------end ----------------------------------
+        //for循环遍历所有的block，每次加8，global dim大小也为8，这是为了动态模拟block分配，充分利用显卡资源。
         for(int block_start_id = 0; block_start_id < real_total_block; block_start_id += global_real_dim){
             kernel.SetArgument(args, block_start_id);
             auto evt = (block_start_id + global_real_dim) >= real_total_block ? final_event : event_;
@@ -403,6 +401,7 @@ namespace clblast
         const auto global_dim = kertype.GetGlobalDim(m, n, k);
         const auto block_dim = kertype.GetBlockDim(m, n, k);
         //---------------------------cal block id -----------------------
+        //与行主序功能类似
         const auto total_block = (global_dim[0]/block_dim[0])*(global_dim[1]/block_dim[1]);
         const auto num_block_y = global_dim[1]/block_dim[1];
         const auto real_total_block = (num_block_y*(num_block_y +1))/2;

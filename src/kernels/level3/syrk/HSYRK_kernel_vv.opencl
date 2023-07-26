@@ -1,5 +1,5 @@
 R"(
-
+//如果是128的整数倍，则使用对齐的方式，该文件的kernel都是对齐的实现
 __kernel void hgemmnn_vv(const int kSizeM, const int kSizeN, const int kSizeK,
                       const half arg_alpha, const half arg_beta,
                       const __global half8* agm, const int a_offset,

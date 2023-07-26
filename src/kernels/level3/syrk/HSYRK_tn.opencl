@@ -1,5 +1,5 @@
 R"(
-
+//该kernel用于处理A^T * A + C的情况
 __kernel void hgemmtn_lower(const int kSizeM, const int kSizeN, const int kSizeK,
                       const half arg_alpha, const half arg_beta,
                       const __global half8* agm, const int a_offset,
