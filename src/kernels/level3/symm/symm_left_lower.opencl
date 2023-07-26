@@ -10,6 +10,7 @@ R"(
 #define BLOCK_SIZE_Y 32
 #define WARP_X 16
 #define WARP_Y 16
+//symmA在左边，下三角，对角非整数倍kernel
 __kernel void ssymm_left_lower_diagonal_no_aligned(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
@@ -241,6 +242,7 @@ const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_i
             }    
         }
 }
+//symmA在左边，下三角，非对角非整数倍kernel
 __kernel void ssymm_left_lower_normal_no_aligned(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
@@ -540,7 +542,7 @@ __kernel void ssymm_left_lower_normal_no_aligned(const int kSizeM, const int kSi
             }    
         }     
 }
-
+//symmA在左边，下三角，对角整数倍kernel
 __kernel void ssymm_left_lower_diagonal(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
@@ -722,6 +724,7 @@ const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_i
                 
         }
 }
+//symmA在左边，下三角，非对角整数倍kernel
 __kernel void ssymm_left_lower_normal(const int kSizeM, const int kSizeN, const int kSizeK,
                            const float arg_alpha, const float arg_beta,
                            const __global float* restrict agm,
