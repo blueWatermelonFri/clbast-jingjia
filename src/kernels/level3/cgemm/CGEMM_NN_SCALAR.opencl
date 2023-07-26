@@ -63,6 +63,7 @@ static const char *CGEMMNNSource = R"(
 
 
 #define V4Offset(m) ((m) / 2)
+//向量化版本整数倍kernel
 __kernel void KernelCGEMM_NN_PackedAlignedOpt(
 	///////////////////////////////////
 	const int m, const int n, const int k,
@@ -327,7 +328,7 @@ __kernel void KernelCGEMM_NN_PackedAlignedOpt(
 	barrier(CLK_LOCAL_MEM_FENCE);
 #endif
 }
-
+//标量版本整数倍kernel.目前没用调用，因为在复数情况下标量版本相对于向量化版本没有优势。
 __kernel void KernelCGEMM_NN_PackedAlignedOpt_scalar(
     const int kSizeM, const int kSizeN, const int kSizeK,
 	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
@@ -505,7 +506,8 @@ __kernel void KernelCGEMM_NN_PackedAlignedOpt_scalar(
         g_cgm_ptr[tmp_index.w + step_index.z] = cpd[6].zw;
         g_cgm_ptr[tmp_index.w + step_index.w] = cpd[7].zw;
 }
-
+//标量版本非整数倍kernel，针对非整数倍情况下向量化版本存在50%local memorybank带宽浪费的问题优化增加的新的标量版本实现的非整数倍kernel
+//整数倍时依然调用上述原始的向量化版本kernel。
 __kernel void KernelCGEMM_NN_NOTPackedAlignedNOTOpt(
     const int kSizeM, const int kSizeN, const int kSizeK,
 	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
