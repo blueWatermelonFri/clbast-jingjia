@@ -62,7 +62,7 @@ static const char *CGEMMTTSource = R"(
 #define AiArAiAr(c) (c##.yxyx)
 #define BiBrBiBr(c) (c##.wzwz)
 #define ArAiBrBi(c) (c)
-
+//向量化版本整数倍kernel，目前整数倍情况调用该kernel
 __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 	///////////////////////////////////
 	const int m, const int n, const int k,
@@ -313,7 +313,7 @@ __kernel void KernelCGEMM_TT_PackedAlignedOpt(
 	barrier(CLK_LOCAL_MEM_FENCE);
 #endif
 }
-
+//标量整数倍版本，目前没有调用该kernel因为相对于向量化版本没有性能上的优势
 __kernel void KernelCGEMM_TT_PackedAlignedOpt_scalar(
     const int kSizeM, const int kSizeN, const int kSizeK,
 	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
@@ -491,7 +491,8 @@ __kernel void KernelCGEMM_TT_PackedAlignedOpt_scalar(
         g_cgm_ptr[tmp_index.w + step_index.z] = cpd[6].zw;
         g_cgm_ptr[tmp_index.w + step_index.w] = cpd[7].zw;
 }
-
+/*标量版本非整数倍kernel，针对非整数倍情况下向量化版本存在50%local memorybank带宽浪费的问题优化增加的新的标量版本实现的非整数倍kernel
+整数倍时依然调用上述原始的向量化版本kernel*/
 __kernel void KernelCGEMM_TT_NOTPackedAlignedNOTOpt(
     const int kSizeM, const int kSizeN, const int kSizeK,
 	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
