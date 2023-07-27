@@ -20,7 +20,7 @@ __kernel void ssymm_left_lower_diagonal_no_aligned(const int kSizeM, const int k
                            __global float* cgm, const int c_offset,
                            const int c_ld){
 
-const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
+	const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
 #define block_index_x group_th_index.y
 #define block_index_y group_th_index.x
 #define thread_index_x group_th_index.w
