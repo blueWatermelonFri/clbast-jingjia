@@ -259,6 +259,11 @@ set(SOURCES
   src/kernels/level3/cgemm/CGEMM_NT.cpp
   src/kernels/level3/cgemm/CGEMM_TN.cpp
   src/kernels/level3/cgemm/CGEMM_TT.cpp
+
+  src/kernels/level3/syrk/CSYRK_NT.cpp
+  src/kernels/level3/syrk/CSYRK_TN.cpp
+  src/kernels/level3/syrk/ICGEMMKernel_SYRK.cpp
+
   src/kernels/level3/ctrmm/CTRMM_LNX.cpp
   src/kernels/level3/ctrmm/CTRMM_LTX.cpp
   src/kernels/level3/ctrmm/CTRMM_RNX.cpp
@@ -323,6 +328,8 @@ foreach(ROUTINE ${LEVEL2_ROUTINES})
   set(SOURCES ${SOURCES} src/routines/level2/${ROUTINE}.cpp)
   set(HEADERS ${HEADERS} src/routines/level2/${ROUTINE}.hpp)
 endforeach()
+  set(SOURCES ${SOURCES} src/routines/level3/xgemm_syrk.cpp)
+  set(HEADERS ${HEADERS} src/routines/level3/xgemm_syrk.hpp)
 foreach(ROUTINE ${LEVEL3_ROUTINES})
   set(SOURCES ${SOURCES} src/routines/level3/${ROUTINE}.cpp)
   set(HEADERS ${HEADERS} src/routines/level3/${ROUTINE}.hpp)
