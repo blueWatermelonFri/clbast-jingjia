@@ -334,7 +334,6 @@ void Xtrmm<half>::DoTrmm(const Layout layout, const Side side,
 #include "../../kernels/level3/convert_triangular_v2.opencl"
 #include "../../kernels/level3/htrmm/htrmm_common.opencl"
 #include "../../kernels/level3/htrmm/htrmm_common_vv.opencl"
-#include "../../kernels/level3/htrmm/htrmm_indirect.opencl"
 #include "../../kernels/level3/htrmm/htrmm_kernel_vv.opencl"
 #include "../../kernels/level3/htrmm/htrmm_left_nn.opencl"
 #include "../../kernels/level3/htrmm/htrmm_left_tn.opencl"
