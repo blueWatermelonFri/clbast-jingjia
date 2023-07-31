@@ -11,6 +11,7 @@ R"(
 #define WARP_X 16
 #define WARP_Y 16
 //symmA在右边，下三角，对角非整数倍kernel
+__kernel void ssymm_right_lower_diagonal_no_aligned(
     const int kSizeM, const int kSizeN, const int kSizeK, const float arg_alpha,
     const float arg_beta, const __global float *restrict agm,
     const int a_offset, const int a_ld, const __global float *restrict bgm,
@@ -364,6 +365,7 @@ R"(
 #undef thread_index_y
 }
 //symmA在右边，下三角，非对角非整数倍kernel
+__kernel void ssymm_right_lower_normal_no_aligned(
     const int kSizeM, const int kSizeN, const int kSizeK, const float arg_alpha,
     const float arg_beta, const __global float *restrict agm,
     const int a_offset, const int a_ld, const __global float *restrict bgm,
@@ -1062,6 +1064,7 @@ __kernel void ssymm_right_lower_diagonal(
 #undef thread_index_y
 }
 //symmA在右边，下三角，非对角整数倍kernel
+__kernel void ssymm_right_lower_normal(
     const int kSizeM, const int kSizeN, const int kSizeK, const float arg_alpha,
     const float arg_beta, const __global float *restrict agm,
     const int a_offset, const int a_ld, const __global float *restrict bgm,
