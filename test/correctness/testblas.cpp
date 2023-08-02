@@ -64,7 +64,7 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   } else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
     kMatrixDims = std::vector<size_t>({ 120, 244 });
   }else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kIm2Col) {
-    kMatrixDims = std::vector<size_t>({ 7,64, 120, 244});//´ó¹æÄ£ÏÔ´æ²»¹»»á³öÏÖ¹Ò»ú createBuffer failed;
+    kMatrixDims = std::vector<size_t>({ 7,64, 120, 244});//大规模显存不够会出现挂机 createBuffer failed;
   }
   
   // Sanity check
