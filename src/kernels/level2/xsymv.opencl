@@ -69,6 +69,7 @@ void XsymvL(const int n,
     agm += group_ind;
     agm += group_ind * a_ld;
     agm += lid_y2 * a_ld + lid_x2;
+    agm += a_offset;
 
     // Load 32x32 diag block into sA
     if (partial) {
@@ -533,8 +534,8 @@ void XsymvU(const int n,
 
     agm += group_ind;
     agm += lid_y2 * a_ld + lid_x2;
-
     agm += group_ind * a_ld;
+    agm += a_offset;
 
     // Load 32x32 diag block into sA
     if (partial) {
