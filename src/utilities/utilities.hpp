@@ -327,6 +327,8 @@ constexpr auto kTestDataUpperLimit = 2.0;
 template <typename T>
 void PopulateVector(std::vector<T> &vector, std::mt19937 &mt, std::uniform_real_distribution<double> &dist);
 
+template <typename T>
+void PopulateVectorReal(std::vector<T> &vector, std::mt19937 &mt, std::uniform_real_distribution<double> &dist);
 // =================================================================================================
 
 // Converts a 'real' value to a 'real argument' value to be passed to a kernel. Normally there is
