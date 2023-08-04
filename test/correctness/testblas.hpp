@@ -32,7 +32,8 @@ public:
     kDefault,
     kXgemm,
     kConvGemm,
-    kIm2Col
+    kIm2Col,
+    kHemm
   };
   static TestRoutine test_rountine;
 };
