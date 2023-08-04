@@ -17,7 +17,7 @@ __kernel
 void XsymvL(const int n,
             const __global real* restrict agm, const int a_offset, const int a_ld,
             const __global real* restrict xgm, const int x_offset, const int x_inc,
-            __global real* restrict dgm) {
+            __global real* restrict dgm, const int parameter) {
     #define As16(i_, j_) (sA[(i_)][(j_)])
     #define As32(i_, j_) (sA[0][(i_) + SHIFT*(j_)])
 
@@ -69,6 +69,7 @@ void XsymvL(const int n,
     agm += group_ind;
     agm += group_ind * a_ld;
     agm += lid_y2 * a_ld + lid_x2;
+    agm += a_offset;
 
     // Load 32x32 diag block into sA
     if (partial) {
@@ -93,9 +94,6 @@ void XsymvL(const int n,
         for (int j = 0; j < HALF_WGSX; j += 8) {
             As32(lid_x2, lid_y2 + j) = agm[j * a_ld];
         }
-        /*for (int j = 0; j < 4; j += 1) {
-            As32(lid_y2 * 4 + j, lid_x2) = agm[j];
-        }*/
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -109,7 +107,14 @@ void XsymvL(const int n,
         #endif
         if (j > lid_x2) {
             As32(j, lid_x2) = As32(lid_x2, j);
-            COMPLEX_CONJUGATE(As32(j, lid_x2));
+            #if defined(ROUTINE_HEMV)
+                if (parameter == 1) {
+                    COMPLEX_CONJUGATE(As32(lid_x2, j));
+                }
+                else {
+                    COMPLEX_CONJUGATE(As32(j, lid_x2));
+                }
+            #endif
         }
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -118,7 +123,6 @@ void XsymvL(const int n,
     SetToZero(psum);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        // psum += As32(lid_x2, lid_y2 * 4 + j) * sx_blk[lid_y2 * 4 + j];
         MultiplyAdd(psum, As32(lid_x2, lid_y2 * 4 + j), sx_blk[lid_y2 * 4 + j]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -129,10 +133,6 @@ void XsymvL(const int n,
 
     // Sum up partial row sums
     if (lid_y2 == 0) {
-        /*total = As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);*/
         Add(total, As32(0, lid_x2), As32(1, lid_x2));
         Add(total, total, As32(2, lid_x2));
         Add(total, total, As32(3, lid_x2));
@@ -182,7 +182,14 @@ void XsymvL(const int n,
         #endif
         if (j > lid_x2) {
             As32(j, lid_x2) = As32(lid_x2, j);
-            COMPLEX_CONJUGATE(As32(j, lid_x2));
+            #if defined(ROUTINE_HEMV)
+                if (parameter == 1) {
+                    COMPLEX_CONJUGATE(As32(lid_x2, j));
+                }
+                else {
+                    COMPLEX_CONJUGATE(As32(j, lid_x2));
+                }
+            #endif
         }
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -190,7 +197,6 @@ void XsymvL(const int n,
     SetToZero(psum);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        // psum += As32(lid_x2, lid_y2 * 4 + j) * sx_blk[HALF_WGSX + lid_y2 * 4 + j];
         MultiplyAdd(psum, As32(lid_x2, lid_y2 * 4 + j), sx_blk[HALF_WGSX + lid_y2 * 4 + j]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -200,10 +206,6 @@ void XsymvL(const int n,
     barrier(CLK_LOCAL_MEM_FENCE);
 
     if (lid_y2 == 1) {
-        /*total = As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);*/
         Add(total, As32(0, lid_x2), As32(1, lid_x2));
         Add(total, total, As32(2, lid_x2));
         Add(total, total, As32(3, lid_x2));
@@ -244,21 +246,34 @@ void XsymvL(const int n,
     barrier(CLK_LOCAL_MEM_FENCE);
 
     // Multiply 32x32 block
+    __private real conj_as;
+    SetToZero(conj_as);
+
     SetToZero(psum);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        //psum += As32(lid_y2 + j * 8, lid_x2) * sx_blk[j * 8 + lid_y2];
-        MultiplyAdd(psum, As32(lid_y2 + j * 8, lid_x2), sx_blk[j * 8 + lid_y2]);
+        conj_as = As32(lid_y2 + j * 8, lid_x2);
+        #if defined(ROUTINE_HEMV)
+            if (parameter == 0) {
+                COMPLEX_CONJUGATE(conj_as);
+            }
+        #endif
+        MultiplyAdd(psum, conj_as, sx_blk[j * 8 + lid_y2]);
     }
+    barrier(CLK_LOCAL_MEM_FENCE);
 
     // Multiply transposed 32x32 block
     __private real psum_t;
     SetToZero(psum_t);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        COMPLEX_CONJUGATE(As32(lid_x2, lid_y2 * 4 + j));
-        //psum_t += As32(lid_x2, lid_y2 * 4 + j) * sx_blk[HALF_WGSX + lid_y2 * 4 + j];
-        MultiplyAdd(psum_t, As32(lid_x2, lid_y2 * 4 + j), sx_blk[HALF_WGSX + lid_y2 * 4 + j]);
+        conj_as = As32(lid_x2, lid_y2 * 4 + j);
+        #if defined(ROUTINE_HEMV)
+            if (parameter == 1) {
+                COMPLEX_CONJUGATE(conj_as);
+            }
+        #endif
+        MultiplyAdd(psum_t, conj_as, sx_blk[HALF_WGSX + lid_y2 * 4 + j]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -268,11 +283,6 @@ void XsymvL(const int n,
 
     // Sum up partial row sums
     if (lid_y2 == 1) {
-        /*total = total
-              + As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);*/
         Add(total, total, As32(0, lid_x2));
         Add(total, total, As32(1, lid_x2));
         Add(total, total, As32(2, lid_x2));
@@ -290,11 +300,6 @@ void XsymvL(const int n,
 
     // Sum up partial row sums
     if (lid_y2 == 0) {
-        /*total = total
-              + As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);*/
         Add(total, total, As32(0, lid_x2));
         Add(total, total, As32(1, lid_x2));
         Add(total, total, As32(2, lid_x2));
@@ -354,29 +359,28 @@ void XsymvL(const int n,
             // Multiply 64x16 block and multiply transposed 16x64 block
             #pragma unroll
             for (int j = 0; j < 4; j += 1) {
-                //total += rA[j] * sx_jj[QUARTER_WGSX * k + lid_y * 4 + j];
-                //As16(lid_y * 4 + j, lid_x) = rA[j] * sx_blk[lid_x];
-
-                MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
-                //COMPLEX_CONJUGATE(rA[j]);
-                Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                #if defined(ROUTINE_HEMV)
+                    if (parameter == 1) {
+                        Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                        COMPLEX_CONJUGATE(rA[j]);
+                        MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
+                    }
+                    else {
+                        MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
+                        COMPLEX_CONJUGATE(rA[j]);
+                        Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                    }
+                #else
+                    MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
+                    Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                #endif
             }
             barrier(CLK_LOCAL_MEM_FENCE);
-
-            /*total += rA.x * sx_jj[QUARTER_WGSX * k + lid_y * 4 + 0];
-            total += rA.y * sx_jj[QUARTER_WGSX * k + lid_y * 4 + 1];
-            total += rA.z * sx_jj[QUARTER_WGSX * k + lid_y * 4 + 2];
-            total += rA.w * sx_jj[QUARTER_WGSX * k + lid_y * 4 + 3];
-            As16(lid_y * 4 + 0, lid_x) = rA.x * sx_blk[lid_x];
-            As16(lid_y * 4 + 1, lid_x) = rA.y * sx_blk[lid_x];
-            As16(lid_y * 4 + 2, lid_x) = rA.z * sx_blk[lid_x];
-            As16(lid_y * 4 + 3, lid_x) = rA.w * sx_blk[lid_x];*/
 
             // Do partial row sums for transposed 16x64 result
             SetToZero(psum_t);
             #pragma unroll
             for (int j = 0; j < 4; j += 1) {
-                //psum_t += As16(lid_x4, lid_y4 * 4 + j);
                 Add(psum_t, psum_t, As16(lid_x4, lid_y4 * 4 + j));
             }
             barrier(CLK_LOCAL_MEM_FENCE);
@@ -398,14 +402,6 @@ void XsymvL(const int n,
         // Sum up partial row sums of transposed result
         if (lid_y4 < 4 && (partial == 0 || lid_x4 + lid_y4 * QUARTER_WGSX < partial)) {
             int y4_nb4 = lid_y4 * QUARTER_WGSX;
-            /*psum_t = As16(lid_x4,  0 + y4_nb4) + As16(lid_x4,  1 + y4_nb4)
-                   + As16(lid_x4,  2 + y4_nb4) + As16(lid_x4,  3 + y4_nb4)
-                   + As16(lid_x4,  4 + y4_nb4) + As16(lid_x4,  5 + y4_nb4)
-                   + As16(lid_x4,  6 + y4_nb4) + As16(lid_x4,  7 + y4_nb4)
-                   + As16(lid_x4,  8 + y4_nb4) + As16(lid_x4,  9 + y4_nb4)
-                   + As16(lid_x4, 10 + y4_nb4) + As16(lid_x4, 11 + y4_nb4)
-                   + As16(lid_x4, 12 + y4_nb4) + As16(lid_x4, 13 + y4_nb4)
-                   + As16(lid_x4, 14 + y4_nb4) + As16(lid_x4, 15 + y4_nb4);*/
             Add(psum_t, As16(lid_x4,  0 + y4_nb4), As16(lid_x4,  1 + y4_nb4));
             Add(psum_t, psum_t, As16(lid_x4,  2 + y4_nb4));
             Add(psum_t, psum_t, As16(lid_x4,  3 + y4_nb4));
@@ -433,10 +429,6 @@ void XsymvL(const int n,
     partial = (group_id == group_num - 1 ? (n % X_WGS) : 0);
 
     if (lid_y == 0 && (partial == 0 || lid_x < partial)) {
-        /*total = As16(0, lid_x)
-              + As16(1, lid_x)
-              + As16(2, lid_x)
-              + As16(3, lid_x);*/
         Add(total, As16(0, lid_x), As16(1, lid_x));
         Add(total, total, As16(2, lid_x));
         Add(total, total, As16(3, lid_x));
@@ -465,10 +457,11 @@ void XsymvSumL(const int n,
         real Ax;
         SetToZero(Ax);
         for (int j = 0; j <= group_id; j += 1) {
-            Ax += dgm[0];
+            Add(Ax, Ax, dgm[0]);
             dgm += a_ld;
         }
-        ygm[ind * y_inc + y_offset] = beta * ygm[ind * y_inc + y_offset] + alpha * Ax;
+        real yval = ygm[ind * y_inc + y_offset];
+        AXPBY(ygm[ind * y_inc + y_offset], alpha, Ax, beta, yval);
     }
 }
 
@@ -484,7 +477,7 @@ __kernel
 void XsymvU(const int n,
             const __global real* restrict agm, const int a_offset, const int a_ld,
             const __global real* restrict xgm, const int x_offset, const int x_inc,
-            __global real* restrict dgm) {
+            __global real* restrict dgm, const int parameter) {
     
     // treats sA as 16x64 block
     #define As16(i_, j_) (sA[(i_)][(j_)])
@@ -498,7 +491,7 @@ void XsymvU(const int n,
 
     const int lid_x = get_local_id(0);
     const int lid_y = get_local_id(1);
-    const int lid   = lid_x + lid_y * wgs_x;
+    const int lid   = lid_x + lid_y * X_WGS;
 
     const int group_id   = get_group_id(0);
     const int group_num  = get_num_groups(0);
@@ -541,8 +534,8 @@ void XsymvU(const int n,
 
     agm += group_ind;
     agm += lid_y2 * a_ld + lid_x2;
-
     agm += group_ind * a_ld;
+    agm += a_offset;
 
     // Load 32x32 diag block into sA
     if (partial) {
@@ -573,8 +566,21 @@ void XsymvU(const int n,
     // Symmetrize 32x32 diag block, copying lower to upper triangle
     #pragma unroll
     for (int j = lid_y2 * 4; j < lid_y2 * 4 + 4; j += 1) {
+        #if defined(ROUTINE_HEMV)
+            if (j == lid_x2) {
+                As32(j, lid_x2).y = ZERO;
+            }
+        #endif
         if (j < lid_x2) {
             As32(j, lid_x2) = As32(lid_x2, j);
+            #if defined(ROUTINE_HEMV)
+                if (parameter == 1) {
+                    COMPLEX_CONJUGATE(As32(lid_x2, j));
+                }
+                else {
+                    COMPLEX_CONJUGATE(As32(j, lid_x2));
+                }
+            #endif
         }
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -582,7 +588,7 @@ void XsymvU(const int n,
     SetToZero(psum);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        psum += As32(lid_y2 * 4 + j, lid_x2) * sx_blk[lid_y2 * 4 + j];
+        MultiplyAdd(psum, As32(lid_x2, lid_y2 * 4 + j), sx_blk[lid_y2 * 4 + j]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -592,10 +598,13 @@ void XsymvU(const int n,
 
     // Sum up partial row sums
     if (lid_y2 == 0) {
-        total = As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);
+        Add(total, As32(0, lid_x2), As32(1, lid_x2));
+        Add(total, total, As32(2, lid_x2));
+        Add(total, total, As32(3, lid_x2));
+        Add(total, total, As32(4, lid_x2));
+        Add(total, total, As32(5, lid_x2));
+        Add(total, total, As32(6, lid_x2));
+        Add(total, total, As32(7, lid_x2));
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -631,8 +640,19 @@ void XsymvU(const int n,
     // Symmetrize 32x32 diag block
     #pragma unroll
     for (int j = lid_y2 * 4; j < lid_y2 * 4 + 4; j += 1) {
+        #if defined(ROUTINE_HEMV)
+            if (j == lid_x2) As32(j, lid_x2).y = ZERO;
+        #endif
         if (j < lid_x2) {
             As32(j, lid_x2) = As32(lid_x2, j);
+            #if defined(ROUTINE_HEMV)
+                if (parameter == 1) {
+                    COMPLEX_CONJUGATE(As32(lid_x2, j));
+                }
+                else {
+                    COMPLEX_CONJUGATE(As32(j, lid_x2));
+                }
+            #endif
         }
     }
     barrier(CLK_LOCAL_MEM_FENCE);
@@ -640,7 +660,7 @@ void XsymvU(const int n,
     SetToZero(psum);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        psum += As32(lid_x2, lid_y2 * 4 + j) * sx_blk[HALF_WGSX + lid_y2 * 4 + j];
+        MultiplyAdd(psum, As32(lid_x2, lid_y2 * 4 + j), sx_blk[HALF_WGSX + lid_y2 * 4 + j]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -649,10 +669,13 @@ void XsymvU(const int n,
     barrier(CLK_LOCAL_MEM_FENCE);
 
     if (lid_y2 == 1) {
-        total = As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);
+        Add(total, As32(0, lid_x2), As32(1, lid_x2));
+        Add(total, total, As32(2, lid_x2));
+        Add(total, total, As32(3, lid_x2));
+        Add(total, total, As32(4, lid_x2));
+        Add(total, total, As32(5, lid_x2));
+        Add(total, total, As32(6, lid_x2));
+        Add(total, total, As32(7, lid_x2));
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -686,17 +709,33 @@ void XsymvU(const int n,
     barrier(CLK_LOCAL_MEM_FENCE);
 
     // Multiply 32x32 block
+    __private real conj_as;
+    SetToZero(conj_as);
+
     SetToZero(psum);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        psum += As32(lid_x2, lid_y2 + j * 8) * sx_blk[j * 8 + lid_y2];
+        conj_as = As32(lid_x2, lid_y2 + j * 8);
+        #if defined(ROUTINE_HEMV)
+            if (parameter == 1) {
+                COMPLEX_CONJUGATE(conj_as);
+            }
+        #endif
+        MultiplyAdd(psum, conj_as, sx_blk[j * 8 + lid_y2]);
     }
+    barrier(CLK_LOCAL_MEM_FENCE);
 
     // Multiply transposed 32x32 block
     SetToZero(psum_t);
     #pragma unroll
     for (int j = 0; j < 4; j += 1) {
-        psum_t += As32(lid_y2 * 4 + j, lid_x2) * sx_blk[HALF_WGSX + lid_y2 * 4 + j];
+        conj_as = As32(lid_y2 * 4 + j, lid_x2);
+        #if defined(ROUTINE_HEMV)
+            if (parameter == 0) {
+                COMPLEX_CONJUGATE(conj_as);
+            }
+        #endif
+        MultiplyAdd(psum_t, conj_as, sx_blk[HALF_WGSX + lid_y2 * 4 + j]);
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -706,24 +745,31 @@ void XsymvU(const int n,
 
     // Sum up partial row sums
     if (lid_y2 == 1) {
-        total = total
-              + As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);
+        Add(total, total, As32(0, lid_x2));
+        Add(total, total, As32(1, lid_x2));
+        Add(total, total, As32(2, lid_x2));
+        Add(total, total, As32(3, lid_x2));
+        Add(total, total, As32(4, lid_x2));
+        Add(total, total, As32(5, lid_x2));
+        Add(total, total, As32(6, lid_x2));
+        Add(total, total, As32(7, lid_x2));
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
     // Store partial row sums for transposed 32x32 block
     As32(lid_y2, lid_x2) = psum_t;
+    barrier(CLK_LOCAL_MEM_FENCE);
 
     // Sum up partial row sums
     if (lid_y2 == 0) {
-        total = total
-              + As32(0, lid_x2) + As32(1, lid_x2)
-              + As32(2, lid_x2) + As32(3, lid_x2)
-              + As32(4, lid_x2) + As32(5, lid_x2)
-              + As32(6, lid_x2) + As32(7, lid_x2);
+        Add(total, total, As32(0, lid_x2));
+        Add(total, total, As32(1, lid_x2));
+        Add(total, total, As32(2, lid_x2));
+        Add(total, total, As32(3, lid_x2));
+        Add(total, total, As32(4, lid_x2));
+        Add(total, total, As32(5, lid_x2));
+        Add(total, total, As32(6, lid_x2));
+        Add(total, total, As32(7, lid_x2));
     }
     barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -762,8 +808,21 @@ void XsymvU(const int n,
             // Multiply 64x16 block and multiply transposed 16x64 block
             #pragma unroll
             for (int j = 0; j < 4; j += 1) {
-                total += rA[j] * sx_jj[QUARTER_WGSX * k + lid_y * 4 + j];
-                As16(lid_y * 4 + j, lid_x) = rA[j] * sx_blk[lid_x];
+                #if defined(ROUTINE_HEMV)
+                    if (parameter == 1) {
+                        Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                        COMPLEX_CONJUGATE(rA[j]);
+                        MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
+                    }
+                    else {
+                        MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
+                        COMPLEX_CONJUGATE(rA[j]);
+                        Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                    }
+                #else
+                    MultiplyAdd(total, rA[j], sx_jj[QUARTER_WGSX * k + lid_y * 4 + j]);
+                    Multiply(As16(lid_y * 4 + j, lid_x), rA[j], sx_blk[lid_x]);
+                #endif
             }
             barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -771,7 +830,7 @@ void XsymvU(const int n,
             SetToZero(psum_t);
             #pragma unroll
             for (int j = 0; j < 4; j += 1) {
-                psum_t += As16(lid_x4, lid_y4 * 4 + j);
+                Add(psum_t, psum_t, As16(lid_x4, lid_y4 * 4 + j));
             }
             barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -792,14 +851,21 @@ void XsymvU(const int n,
         // Sum up partial row sums of transposed result
         if (lid_y4 < 4) {
             int y4_nb4 = lid_y4 * QUARTER_WGSX;
-            psum_t = As16(lid_x4,  0 + y4_nb4) + As16(lid_x4,  1 + y4_nb4)
-                   + As16(lid_x4,  2 + y4_nb4) + As16(lid_x4,  3 + y4_nb4)
-                   + As16(lid_x4,  4 + y4_nb4) + As16(lid_x4,  5 + y4_nb4)
-                   + As16(lid_x4,  6 + y4_nb4) + As16(lid_x4,  7 + y4_nb4)
-                   + As16(lid_x4,  8 + y4_nb4) + As16(lid_x4,  9 + y4_nb4)
-                   + As16(lid_x4, 10 + y4_nb4) + As16(lid_x4, 11 + y4_nb4)
-                   + As16(lid_x4, 12 + y4_nb4) + As16(lid_x4, 13 + y4_nb4)
-                   + As16(lid_x4, 14 + y4_nb4) + As16(lid_x4, 15 + y4_nb4);
+            Add(psum_t, As16(lid_x4,  0 + y4_nb4), As16(lid_x4,  1 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  2 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  3 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  4 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  5 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  6 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  7 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  8 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  9 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  10 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  11 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  12 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  13 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  14 + y4_nb4));
+            Add(psum_t, psum_t, As16(lid_x4,  15 + y4_nb4));
             dgm[jj * X_WGS + y4_nb4 + lid_x4] = psum_t;
         }
         barrier(CLK_LOCAL_MEM_FENCE);
@@ -810,10 +876,9 @@ void XsymvU(const int n,
     barrier(CLK_LOCAL_MEM_FENCE);
 
     if (lid_y == 0 && (partial == 0 || lid_x < partial)) {
-        total = As16(0, lid_x)
-              + As16(1, lid_x)
-              + As16(2, lid_x)
-              + As16(3, lid_x);
+        Add(total, As16(0, lid_x), As16(1, lid_x));
+        Add(total, total, As16(2, lid_x));
+        Add(total, total, As16(3, lid_x));
         dgm[group_id * X_WGS + lid_x] = total;
     }
 }
@@ -839,10 +904,11 @@ void XsymvSumU(const int n,
         real Ax;
         SetToZero(Ax);
         for (int j = group_id; j < group_num; j += 1) {
-            Ax += dgm[0];
+            Add(Ax, Ax, dgm[0]);
             dgm += a_ld;
         }
-        ygm[ind * y_inc + y_offset] = beta * ygm[ind * y_inc + y_offset] + alpha * Ax;
+        real yval = ygm[ind * y_inc + y_offset];
+        AXPBY(ygm[ind * y_inc + y_offset], alpha, Ax, beta, yval);
     }
 }
 

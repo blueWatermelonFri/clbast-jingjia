@@ -15,9 +15,9 @@
 
 #include "routines/level2/xsymv.hpp"
 
+#include <iostream>
 #include <string>
 #include <vector>
-#include <iostream>
 
 #define ceilDiv(a, b) (((a) + (b)-1) / (b))
 
@@ -145,8 +145,16 @@ void Xsymv<T>::DoSymv(const Layout layout, const Triangle triangle,
     kernel.SetArgument(5, static_cast<int>(x_offset));
     kernel.SetArgument(6, static_cast<int>(x_inc));
     kernel.SetArgument(7, d_buffer());
+    kernel.SetArgument(8, static_cast<int>(a_altlayout));
 
     RunKernel(kernel, queue_, device_, global, local, event_);
+
+    WGSX = 64;
+    WGSY = 1;
+    BLSX = ceilDiv(n, WGSX) * WGSX;
+    BLSY = WGSY;
+    global = std::vector<size_t>{BLSX, BLSY};
+    local = std::vector<size_t>{WGSX, WGSY};
 
     // Partial result reduction
     kernel_name = (is_upper) ? "XsymvSumL" : "XsymvSumU";
