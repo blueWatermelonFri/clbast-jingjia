@@ -264,6 +264,10 @@ set(SOURCES
   src/kernels/level3/syrk/CSYRK_TN.cpp
   src/kernels/level3/syrk/ICGEMMKernel_SYRK.cpp
 
+  src/kernels/level3/herk/CHERK_NT.cpp
+  src/kernels/level3/herk/CHERK_TN.cpp
+  src/kernels/level3/herk/ICGEMMKernel_HERK.cpp
+
   src/kernels/level3/ctrmm/CTRMM_LNX.cpp
   src/kernels/level3/ctrmm/CTRMM_LTX.cpp
   src/kernels/level3/ctrmm/CTRMM_RNX.cpp
@@ -308,6 +312,8 @@ set(HEADERS  # such that they can be discovered by IDEs such as CLion and Visual
   src/kernels/level3/cgemm/ICGEMMKernel.hpp
   src/kernels/level3/ctrmm/ICTRMMKernel.hpp
   src/kernels/level3/ctrsm/ICTRSMKernel.hpp
+  src/kernels/level3/herk/ICGEMMKernel_HERK.hpp
+  src/kernels/level3/syrk/ICGEMMKernel_SYRK.hpp
 )
 if(OPENCL)
   set(SOURCES ${SOURCES} src/clblast.cpp src/clblast_c.cpp src/tuning/tuning_api.cpp)
@@ -330,6 +336,8 @@ foreach(ROUTINE ${LEVEL2_ROUTINES})
 endforeach()
   set(SOURCES ${SOURCES} src/routines/level3/xgemm_syrk.cpp)
   set(HEADERS ${HEADERS} src/routines/level3/xgemm_syrk.hpp)
+  set(SOURCES ${SOURCES} src/routines/level3/xgemm_herk.cpp)
+  set(HEADERS ${HEADERS} src/routines/level3/xgemm_herk.hpp)
 foreach(ROUTINE ${LEVEL3_ROUTINES})
   set(SOURCES ${SOURCES} src/routines/level3/${ROUTINE}.cpp)
   set(HEADERS ${HEADERS} src/routines/level3/${ROUTINE}.hpp)

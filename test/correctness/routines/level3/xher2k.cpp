@@ -15,6 +15,8 @@
 // Main function (not within the clblast namespace)
 int main(int argc, char *argv[]) {
   auto errors = size_t{0};
+  //指定test_rountine为kHer2k，在生成测试数据的时候走特定的if分支
+  clblast::GlobalTestOption::test_rountine = clblast::GlobalTestOption::TestRoutine::kHer2k;
   errors += clblast::RunTests<clblast::TestXher2k<clblast::float2,float>, clblast::float2, float>(argc, argv, false, "CHER2K");
   errors += clblast::RunTests<clblast::TestXher2k<clblast::double2,double>, clblast::double2, double>(argc, argv, true, "ZHER2K");
   if (errors > 0) { return 1; } else { return 0; }
