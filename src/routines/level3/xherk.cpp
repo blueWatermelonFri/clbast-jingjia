@@ -13,7 +13,7 @@
 
 #include "routines/level3/xherk.hpp"
 #include "routines/level3/xgemm.hpp"
-
+#include "routines/level3/xgemm_herk.hpp"
 #include <string>
 #include <vector>
 
@@ -40,9 +40,9 @@ Xherk<T,U>::Xherk(Queue &queue, EventPointer event, const std::string &name):
 
 // =================================================================================================
 
-// The main routine
+// 保留Clblast原有的routine
 template <typename T, typename U>
-void Xherk<T,U>::DoHerk(const Layout layout, const Triangle triangle, const Transpose a_transpose,
+void Xherk<T,U>::DoHerkOld(const Layout layout, const Triangle triangle, const Transpose a_transpose,
                               const size_t n, const size_t k,
                               const U alpha,
                               const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
@@ -58,6 +58,37 @@ void Xherk<T,U>::DoHerk(const Layout layout, const Triangle triangle, const Tran
          a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, complex_beta, c_buffer, c_offset, c_ld,
          event_, true);
 }
+
+//调优后的routine，通过调用调整后的gemm实现herk功能。
+template <typename T, typename U>
+void Xherk<T,U>::DoHerk(const Layout layout, const Triangle triangle, const Transpose a_transpose,
+                              const size_t n, const size_t k,
+                              const U alpha,
+                              const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
+                              const U beta,
+                              const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld) {
+  const auto b_transpose = (a_transpose != Transpose::kNo) ? Transpose::kNo : Transpose::kYes;
+  const auto b_buffer = a_buffer;
+  const auto b_offset = a_offset;
+  const auto b_ld = a_ld;
+  const auto complex_alpha = T{alpha, static_cast<U>(0.0)};
+  const auto complex_beta = T{beta, static_cast<U>(0.0)};
+
+  cl_mem temp_buffer =nullptr;
+  //实例化一个对象，随后调用DoGemmHerk成员函数实现计算
+  auto Routine = XgemmHerk<T>(queue_, event_);
+  const auto temp_buffer_provided = temp_buffer != nullptr;
+  auto temp_buffer_cpp = temp_buffer_provided ? Buffer<T>(temp_buffer) : Buffer<T>(nullptr);
+  Routine.DoGemmHerk(layout, triangle, 
+                a_transpose, b_transpose, n , n,  k,
+                complex_alpha,
+                a_buffer, a_offset, a_ld,
+                b_buffer,  b_offset, b_ld,
+                complex_beta,
+                c_buffer,  c_offset, c_ld,
+                temp_buffer_cpp, temp_buffer_provided, event_);
+}
+
 
 template <typename T, typename U>
 void Xherk<T,U>::HerkAB(const Layout layout, const Triangle triangle, const Transpose a_transpose, const Transpose b_transpose,

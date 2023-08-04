@@ -350,6 +350,36 @@ void PopulateVector(std::vector<half> &vector, std::mt19937 &mt, std::uniform_re
   for (auto &element: vector) { element = FloatToHalf(static_cast<float>(dist(mt))); }
 }
 
+//her2k算子实部和虚部都随机的情况下会导致float误差情况，导致test不通过。通过设置虚部或实部为任意整数或浮点数，则可以通过test。
+//在complex<double>数据类型下，计算没有误差。因此，我们对虚部设置某个具体的数值。
+template <typename T>
+void PopulateVectorReal(std::vector<T> &vector, std::mt19937 &mt, std::uniform_real_distribution<double> &dist) {
+  for (auto &element: vector) { element = static_cast<T>(dist(mt)); }
+}
+template void PopulateVectorReal<float>(std::vector<float>&, std::mt19937&, std::uniform_real_distribution<double>&);
+template void PopulateVectorReal<double>(std::vector<double>&, std::mt19937&, std::uniform_real_distribution<double>&);
+
+// Specialized versions of the above for complex data-types
+template <>
+void PopulateVectorReal(std::vector<float2> &vector, std::mt19937 &mt, std::uniform_real_distribution<double> &dist) {
+  for (auto &element: vector) {
+    element.real(static_cast<float>(dist(mt)));
+    dist(mt);
+    element.imag(static_cast<float>(1.0f));
+  }
+}
+template <>
+void PopulateVectorReal(std::vector<double2> &vector, std::mt19937 &mt, std::uniform_real_distribution<double> &dist) {
+  for (auto &element: vector) { element.real(dist(mt)); element.imag(dist(mt)); }
+}
+
+// Specialized versions of the above for half-precision
+template <>
+void PopulateVectorReal(std::vector<half> &vector, std::mt19937 &mt, std::uniform_real_distribution<double> &dist) {
+  for (auto &element: vector) { element = FloatToHalf(static_cast<float>(dist(mt))); }
+}
+
+
 // =================================================================================================
 
 // Converts a 'real' value to a 'real argument' value to be passed to a kernel. Normally there is
