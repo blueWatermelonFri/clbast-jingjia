@@ -33,6 +33,7 @@ public:
     kXgemm,
     kConvGemm,
     kIm2Col,
+    kHemm,
     kHer2k
   };
   static TestRoutine test_rountine;
