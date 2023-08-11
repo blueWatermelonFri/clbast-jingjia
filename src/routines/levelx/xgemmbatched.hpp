@@ -28,6 +28,15 @@ class XgemmBatched: public Routine {
 
   // Constructor
   XgemmBatched(Queue &queue, EventPointer event, const std::string &name = "GEMMBATCHED");
+  //保留原有实现，在不符合优化条件时调用原有实现
+  void DoGemmBatchedDefaultCLBlast(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
+                     const size_t m, const size_t n, const size_t k,
+                     const std::vector<T> &alphas,
+                     const Buffer<T> & a_buffer, const std::vector<size_t> &a_offsets, const size_t a_ld,
+                     const Buffer<T> & b_buffer, const std::vector<size_t> &b_offsets, const size_t b_ld,
+                     const std::vector<T> &betas,
+                     const Buffer<T> & c_buffer, const std::vector<size_t> &c_offsets, const size_t c_ld,
+                     const size_t batch_count);
 
   // Templated-precision implementation of the routine
   void DoGemmBatched(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
