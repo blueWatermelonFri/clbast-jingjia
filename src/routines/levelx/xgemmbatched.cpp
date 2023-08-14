@@ -48,6 +48,77 @@ XgemmBatched<T>::XgemmBatched(Queue &queue, EventPointer event, const std::strin
 }
 
 // =================================================================================================
+// 保留原有实现
+template <typename T>
+void XgemmBatched<T>::DoGemmBatchedDefaultCLBlast(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
+                                                    const size_t m, const size_t n, const size_t k,
+                                                    const std::vector<T> &alphas,
+                                                    const Buffer<T> &a_buffer, const std::vector<size_t> &a_offsets, const size_t a_ld,
+                                                    const Buffer<T> &b_buffer, const std::vector<size_t> &b_offsets, const size_t b_ld,
+                                                    const std::vector<T> &betas,
+                                                    const Buffer<T> &c_buffer, const std::vector<size_t> &c_offsets, const size_t c_ld,
+                                                    const size_t batch_count)
+{
+
+    // Tests for a valid batch count
+    if ((batch_count < 1) || (alphas.size() != batch_count) || (betas.size() != batch_count) ||
+        (a_offsets.size() != batch_count) || (b_offsets.size() != batch_count) || (c_offsets.size() != batch_count))
+    {
+        throw BLASError(StatusCode::kInvalidBatchCount);
+    }
+
+    // Two methods to choose from, select which one to run
+    const auto do_gemm_direct = Xgemm<T>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+    const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+    // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+    bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+    size_t a_one, a_two, b_one, b_two, c_one, c_two;
+    Xgemm<T>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                                a_one, a_two, b_one, b_two, c_one, c_two,
+                                a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                                gemm_kernel_id);
+
+    // Tests the matrices for validity
+    TestBatchedMatrixA(a_one, a_two, a_buffer, a_offsets, a_ld, false); // don't test for invalid LD
+    TestBatchedMatrixB(b_one, b_two, b_buffer, b_offsets, b_ld, false); // don't test for invalid LD
+    TestBatchedMatrixC(c_one, c_two, c_buffer, c_offsets, c_ld);
+
+    // Upload the scalar arguments to the device
+    auto alphas_device = Buffer<T>(context_, BufferAccess::kReadWrite, batch_count);
+    auto betas_device = Buffer<T>(context_, BufferAccess::kReadWrite, batch_count);
+    alphas_device.Write(queue_, batch_count, alphas);
+    betas_device.Write(queue_, batch_count, betas);
+
+    // Converts the offset to integers
+    auto a_offsets_int = std::vector<int>(batch_count);
+    auto b_offsets_int = std::vector<int>(batch_count);
+    auto c_offsets_int = std::vector<int>(batch_count);
+    for (auto batch = size_t{0}; batch < batch_count; ++batch)
+    {
+        a_offsets_int[batch] = static_cast<int>(a_offsets[batch]);
+        b_offsets_int[batch] = static_cast<int>(b_offsets[batch]);
+        c_offsets_int[batch] = static_cast<int>(c_offsets[batch]);
+    }
+
+    // Selects which version of the batched GEMM to run
+    if (do_gemm_direct)
+    { // single generic kernel
+        BatchedGemmDirect(m, n, k, alphas_device,
+                            a_buffer, a_offsets_int, a_ld, b_buffer, b_offsets_int, b_ld,
+                            betas_device, c_buffer, c_offsets_int, c_ld,
+                            a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                            batch_count);
+    }
+    else
+    { // pre/post-processing plus a very fast kernel
+        BatchedGemmIndirect(m, n, k, alphas_device,
+                            a_buffer, a_offsets_int, a_ld, b_buffer, b_offsets_int, b_ld,
+                            betas_device, c_buffer, c_offsets_int, c_ld,
+                            a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                            a_one, a_two, b_one, b_two, c_one, c_two, batch_count);
+    }
+}
 
 // The main routine
 template <typename T>
@@ -114,6 +185,209 @@ void XgemmBatched<T>::DoGemmBatched(const Layout layout, const Transpose a_trans
                         a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
                         a_one, a_two, b_one, b_two, c_one, c_two, batch_count);
   }
+}
+
+// 针对float类型的数据，编写对应优化后的routine
+template <>
+void XgemmBatched<float>::DoGemmBatched(
+    const Layout layout, const Transpose a_transpose,
+    const Transpose b_transpose, const size_t m, const size_t n, const size_t k,
+    const std::vector<float> &alphas, const Buffer<float> &a_buffer,
+    const std::vector<size_t> &a_offsets, const size_t a_ld,
+    const Buffer<float> &b_buffer, const std::vector<size_t> &b_offsets,
+    const size_t b_ld, const std::vector<float> &betas,
+    const Buffer<float> &c_buffer, const std::vector<size_t> &c_offsets,
+    const size_t c_ld, const size_t batch_count)
+{
+    if ((batch_count < 1) || (alphas.size() != batch_count) ||
+        (betas.size() != batch_count) || (a_offsets.size() != batch_count) ||
+        (b_offsets.size() != batch_count) || (c_offsets.size() != batch_count))
+    {
+        throw BLASError(StatusCode::kInvalidBatchCount);
+    }
+
+    // Two methods to choose from, select which one to run
+    const auto do_gemm_direct =
+        Xgemm<float>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+    const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+    // Computes the transpose/conjugate options and sets the a/b/c sizes based on
+    // that
+    bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+    size_t a_one, a_two, b_one, b_two, c_one, c_two;
+    Xgemm<float>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                                    a_one, a_two, b_one, b_two, c_one, c_two,
+                                    a_do_transpose, b_do_transpose, c_do_transpose,
+                                    a_conjugate, b_conjugate, gemm_kernel_id);
+
+    // Tests the matrices for validity
+    TestBatchedMatrixA(a_one, a_two, a_buffer, a_offsets, a_ld,
+                        false); // don't test for invalid LD
+    TestBatchedMatrixB(b_one, b_two, b_buffer, b_offsets, b_ld,
+                        false); // don't test for invalid LD
+    TestBatchedMatrixC(c_one, c_two, c_buffer, c_offsets, c_ld);
+
+    cl_mem temp_buffer = nullptr;
+    const auto temp_buffer_provided = temp_buffer != nullptr;
+    auto temp_buffer_cpp = temp_buffer_provided ? Buffer<float>(temp_buffer)
+                                                : Buffer<float>(nullptr);
+    auto eventWaitList = std::vector<cl_event>();
+    auto emptyEventList = std::vector<cl_event>();
+    // 在cpu端循环调用gemm，总共循环batch次
+    for (int bid = 0; bid < batch_count; bid++)
+    {
+        auto evt = cl_event{};
+        auto routine = Xgemm<float>(queue_, &evt);
+        routine.DoGemm(layout, a_transpose, b_transpose, m, n, k, alphas[bid],
+                        Buffer<float>(a_buffer), a_offsets[bid], a_ld,
+                        Buffer<float>(b_buffer), b_offsets[bid], b_ld, betas[bid],
+                        Buffer<float>(c_buffer), c_offsets[bid], c_ld, temp_buffer_cpp,
+                        temp_buffer_provided);
+        eventWaitList.push_back(evt);
+    }
+
+    cl_event *eventPtr = eventWaitList.data();
+    clWaitForEvents(eventWaitList.size(), eventPtr);
+    return;
+
+    DoGemmBatchedDefaultCLBlast(layout, a_transpose, b_transpose, m, n, k, alphas,
+                                a_buffer, a_offsets, a_ld, b_buffer, b_offsets,
+                                b_ld, betas, c_buffer, c_offsets, c_ld,
+                                batch_count);
+}
+
+template <>
+void XgemmBatched<float2>::DoGemmBatched(
+    const Layout layout, const Transpose a_transpose,
+    const Transpose b_transpose, const size_t m, const size_t n, const size_t k,
+    const std::vector<float2> &alphas, const Buffer<float2> &a_buffer,
+    const std::vector<size_t> &a_offsets, const size_t a_ld,
+    const Buffer<float2> &b_buffer, const std::vector<size_t> &b_offsets,
+    const size_t b_ld, const std::vector<float2> &betas,
+    const Buffer<float2> &c_buffer, const std::vector<size_t> &c_offsets,
+    const size_t c_ld, const size_t batch_count)
+{
+    if ((batch_count < 1) || (alphas.size() != batch_count) ||
+        (betas.size() != batch_count) || (a_offsets.size() != batch_count) ||
+        (b_offsets.size() != batch_count) || (c_offsets.size() != batch_count))
+    {
+        throw BLASError(StatusCode::kInvalidBatchCount);
+    }
+
+    // Two methods to choose from, select which one to run
+    const auto do_gemm_direct =
+        Xgemm<float2>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+    const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+    // Computes the transpose/conjugate options and sets the a/b/c sizes based on
+    // that
+    bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+    size_t a_one, a_two, b_one, b_two, c_one, c_two;
+    Xgemm<float2>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                                    a_one, a_two, b_one, b_two, c_one, c_two,
+                                    a_do_transpose, b_do_transpose, c_do_transpose,
+                                    a_conjugate, b_conjugate, gemm_kernel_id);
+
+    // Tests the matrices for validity
+    TestBatchedMatrixA(a_one, a_two, a_buffer, a_offsets, a_ld,
+                        false); // don't test for invalid LD
+    TestBatchedMatrixB(b_one, b_two, b_buffer, b_offsets, b_ld,
+                        false); // don't test for invalid LD
+    TestBatchedMatrixC(c_one, c_two, c_buffer, c_offsets, c_ld);
+    // printf("use float2 kernel\n");
+    cl_mem temp_buffer = nullptr;
+    const auto temp_buffer_provided = temp_buffer != nullptr;
+    auto temp_buffer_cpp = temp_buffer_provided ? Buffer<float2>(temp_buffer)
+                                                : Buffer<float2>(nullptr);
+    auto eventWaitList = std::vector<cl_event>();
+    auto emptyEventList = std::vector<cl_event>();
+    for (int bid = 0; bid < batch_count; bid++)
+    {
+        auto evt = cl_event{};
+        auto routine = Xgemm<float2>(queue_, &evt);
+        routine.DoGemm(layout, a_transpose, b_transpose, m, n, k, alphas[bid],
+                        Buffer<float2>(a_buffer), a_offsets[bid], a_ld,
+                        Buffer<float2>(b_buffer), b_offsets[bid], b_ld, betas[bid],
+                        Buffer<float2>(c_buffer), c_offsets[bid], c_ld, temp_buffer_cpp,
+                        temp_buffer_provided);
+        eventWaitList.push_back(evt);
+    }
+
+    cl_event *eventPtr = eventWaitList.data();
+    clWaitForEvents(eventWaitList.size(), eventPtr);
+    return;
+
+    DoGemmBatchedDefaultCLBlast(layout, a_transpose, b_transpose, m, n, k, alphas,
+                                a_buffer, a_offsets, a_ld, b_buffer, b_offsets,
+                                b_ld, betas, c_buffer, c_offsets, c_ld,
+                                batch_count);
+}
+
+template <>
+void XgemmBatched<half>::DoGemmBatched(
+    const Layout layout, const Transpose a_transpose,
+    const Transpose b_transpose, const size_t m, const size_t n, const size_t k,
+    const std::vector<half> &alphas, const Buffer<half> &a_buffer,
+    const std::vector<size_t> &a_offsets, const size_t a_ld,
+    const Buffer<half> &b_buffer, const std::vector<size_t> &b_offsets,
+    const size_t b_ld, const std::vector<half> &betas,
+    const Buffer<half> &c_buffer, const std::vector<size_t> &c_offsets,
+    const size_t c_ld, const size_t batch_count)
+{
+    if ((batch_count < 1) || (alphas.size() != batch_count) ||
+        (betas.size() != batch_count) || (a_offsets.size() != batch_count) ||
+        (b_offsets.size() != batch_count) || (c_offsets.size() != batch_count))
+    {
+        throw BLASError(StatusCode::kInvalidBatchCount);
+    }
+
+    // Two methods to choose from, select which one to run
+    const auto do_gemm_direct =
+        Xgemm<half>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+    const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+    // Computes the transpose/conjugate options and sets the a/b/c sizes based on
+    // that
+    bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+    size_t a_one, a_two, b_one, b_two, c_one, c_two;
+    Xgemm<half>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                                    a_one, a_two, b_one, b_two, c_one, c_two,
+                                    a_do_transpose, b_do_transpose, c_do_transpose,
+                                    a_conjugate, b_conjugate, gemm_kernel_id);
+
+    // Tests the matrices for validity
+    TestBatchedMatrixA(a_one, a_two, a_buffer, a_offsets, a_ld,
+                        false); // don't test for invalid LD
+    TestBatchedMatrixB(b_one, b_two, b_buffer, b_offsets, b_ld,
+                        false); // don't test for invalid LD
+    TestBatchedMatrixC(c_one, c_two, c_buffer, c_offsets, c_ld);
+    
+    cl_mem temp_buffer = nullptr;
+    const auto temp_buffer_provided = temp_buffer != nullptr;
+    auto temp_buffer_cpp = temp_buffer_provided ? Buffer<half>(temp_buffer)
+                                                : Buffer<half>(nullptr);
+    auto eventWaitList = std::vector<cl_event>();
+    auto emptyEventList = std::vector<cl_event>();
+    for (int bid = 0; bid < batch_count; bid++)
+    {
+        auto evt = cl_event{};
+        auto routine = Xgemm<half>(queue_, &evt);
+        routine.DoGemm(layout, a_transpose, b_transpose, m, n, k, alphas[bid],
+                        Buffer<half>(a_buffer), a_offsets[bid], a_ld,
+                        Buffer<half>(b_buffer), b_offsets[bid], b_ld, betas[bid],
+                        Buffer<half>(c_buffer), c_offsets[bid], c_ld, temp_buffer_cpp,
+                        temp_buffer_provided);
+        eventWaitList.push_back(evt);
+    }
+
+    cl_event *eventPtr = eventWaitList.data();
+    clWaitForEvents(eventWaitList.size(), eventPtr);
+    return;
+
+    DoGemmBatchedDefaultCLBlast(layout, a_transpose, b_transpose, m, n, k, alphas,
+                                a_buffer, a_offsets, a_ld, b_buffer, b_offsets,
+                                b_ld, betas, c_buffer, c_offsets, c_ld,
+                                batch_count);
 }
 
 
