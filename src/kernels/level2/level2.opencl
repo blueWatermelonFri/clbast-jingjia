@@ -125,7 +125,7 @@ INLINE_FUNC void MatrixUpdate2(const int id1, const int id2, const int max1, con
     // Loads the current value of the A matrix
     const real avalue = agm[a_index];
 
-    // Computes result = alpha * x[i] * y[j] + alpha * x[j] * y[i] + a[i][j]
+    // Computes result = alpha1 * x[i] * y[j] + alpha2 * x[j] * y[i] + a[i][j]
     #if PRECISION == 3232 || PRECISION == 6464
       real ax;
       ax.x = MulReal(alpha2, xvalue);

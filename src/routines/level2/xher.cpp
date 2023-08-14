@@ -23,7 +23,7 @@ template <typename T, typename U>
 Xher<T,U>::Xher(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xger"}, PrecisionValue<T>(), {}, {
     #include "../../kernels/level2/level2.opencl"
-    #include "../../kernels/level2/xher.opencl"
+    #include "../../kernels/level2/xher_fast.opencl"
     }) {
 }
 
@@ -82,11 +82,43 @@ void Xher<T,U>::DoHer(const Layout layout, const Triangle triangle,
   kernel.SetArgument(9, static_cast<int>(is_rowmajor));
 
   // Launches the kernel
-  auto global_one = Ceil(CeilDiv(n, db_["WPT"]), db_["WGS1"]);
-  auto global_two = Ceil(CeilDiv(n, db_["WPT"]), db_["WGS2"]);
-  auto global = std::vector<size_t>{global_one, global_two};
-  auto local = std::vector<size_t>{db_["WGS1"], db_["WGS2"]};
-  RunKernel(kernel, queue_, device_, global, local, event_);
+  // Cache-line 64B
+  size_t WGSX = 8;
+  size_t WGSY = 8;
+  size_t WPT =1;
+  if(sizeof(T)>=4)
+  {
+        WPT = 1;
+        // Complex and float
+        if (n<=32) {WGSX=8; WGSY=16;}
+        else if(n<=64) {WGSX=8; WGSY=64;}
+        else if(n<=112) {WGSX=64; WGSY=16;}
+        else if(n<=128) {WGSX=128; WGSY=8;}
+        else if(n<=224) {WGSX=64; WGSY=16;}
+        else if(n<=256) {WGSX=256; WGSY=4;}
+        else if(n<=384) {WGSX=256; WGSY=4;}
+        else if(n<=448) {WGSX=128; WGSY=8;}
+        else if(n<=512) {WGSX=64; WGSY=16;}
+        else if(n<=768) {WGSX=128; WGSY=8;}
+        else if(n<=1536) {WGSX=64; WGSY=16;}
+        else if(n<=1792) {WGSX=256; WGSY=4;}
+        else if(n<=2048) {WGSX=128; WGSY=8;}
+        else if(n<=3584) {WGSX=256; WGSY=4;}
+        else if(n<=4096) {WGSX=256; WGSY=4;}
+        else {WGSX=1024; WGSY=1;}
+  }
+  else
+  {
+      // half
+        WPT = 3;
+        WGSX=64; 
+        WGSY=2;
+  }
+    auto global_one = Ceil(CeilDiv(n, WPT), WGSX);
+    auto global_two = Ceil(CeilDiv(n, WPT), WGSY);
+    auto global = std::vector<size_t>{global_one, global_two};
+    auto local = std::vector<size_t>{WGSX, WGSY};
+    RunKernel(kernel, queue_, device_, global, local, event_);
 }
 
 // =================================================================================================

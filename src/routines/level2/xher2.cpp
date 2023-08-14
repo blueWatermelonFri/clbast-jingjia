@@ -23,7 +23,7 @@ template <typename T>
 Xher2<T>::Xher2(Queue &queue, EventPointer event, const std::string &name):
     Routine(queue, event, name, {"Xger"}, PrecisionValue<T>(), {}, {
     #include "../../kernels/level2/level2.opencl"
-    #include "../../kernels/level2/xher2.opencl"
+    #include "../../kernels/level2/xher2_fast.opencl"
     }) {
 }
 
@@ -72,10 +72,43 @@ void Xher2<T>::DoHer2(const Layout layout, const Triangle triangle,
   kernel.SetArgument(12, static_cast<int>(is_rowmajor));
 
   // Launches the kernel
-  auto global_one = Ceil(CeilDiv(n, db_["WPT"]), db_["WGS1"]);
-  auto global_two = Ceil(CeilDiv(n, db_["WPT"]), db_["WGS2"]);
+  // Cache-line 64B
+  size_t WGSX = 8;
+  size_t WGSY = 8;
+  size_t WPT = 1;
+  if(sizeof(T)>=4)
+  {
+        WPT =2;
+        // Complex and float
+        if (n<=32) {WGSX=8; WGSY=16;}
+        else if(n<=64) {WGSX=8; WGSY=32;}
+        else if(n<=112) {WGSX=8; WGSY=32;}
+        else if(n<=128) {WGSX=64; WGSY=16;}
+        else if(n<=224) {WGSX=32; WGSY=32;}
+        else if(n<=256) {WGSX=128; WGSY=8;}
+        else if(n<=384) {WGSX=128; WGSY=8;}
+        else if(n<=448) {WGSX=64; WGSY=16;}
+        else if(n<=512) {WGSX=32; WGSY=32;}
+        else if(n<=768) {WGSX=64; WGSY=16;}
+        else if(n<=896) {WGSX=128; WGSY=4;}
+        else if(n<=1536) {WGSX=256; WGSY=4;}
+        else if(n<=1792) {WGSX=512; WGSY=2;}
+        else if(n<=2048) {WGSX=1024; WGSY=1;}
+        else if(n<=3584) {WGSX=128; WGSY=8;}
+        else if(n<=4096) {WGSX=128; WGSY=8;}
+        else {WGSX=512; WGSY=2;}
+  }
+  else
+  {
+      // half
+        WPT =4;
+        WGSX=64; 
+        WGSY=16;
+  }
+    auto global_one = Ceil(CeilDiv(n, WPT), WGSX);
+    auto global_two = Ceil(CeilDiv(n, WPT), WGSY);
   auto global = std::vector<size_t>{global_one, global_two};
-  auto local = std::vector<size_t>{db_["WGS1"], db_["WGS2"]};
+  auto local = std::vector<size_t>{WGSX, WGSY};
   RunKernel(kernel, queue_, device_, global, local, event_);
 }
 
