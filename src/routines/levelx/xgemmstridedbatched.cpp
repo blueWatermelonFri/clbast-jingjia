@@ -47,7 +47,7 @@ XgemmStridedBatched<T>::XgemmStridedBatched(Queue &queue, EventPointer event, co
 }
 
 // =================================================================================================
-//±£ÁôÔ­ÓĞÊµÏÖ
+//ä¿ç•™åŸæœ‰å®ç°
 template <typename T>
 void XgemmStridedBatched<T>::DoGemmStridedBatchedDefaultCLBlast(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
                                                   const size_t m, const size_t n, const size_t k, const T alpha,
@@ -153,7 +153,7 @@ void XgemmStridedBatched<T>::DoGemmStridedBatched(const Layout layout, const Tra
   }
 }
 
-
+//é’ˆå¯¹floatæ•°æ®ç±»å‹ï¼Œé‡‡ç”¨ä»¥ä¸‹æ–¹å¼æ‰§è¡Œã€‚
 template <>
 void XgemmStridedBatched<float>::DoGemmStridedBatched(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
                                                   const size_t m, const size_t n, const size_t k, const float alpha,
@@ -186,7 +186,7 @@ void XgemmStridedBatched<float>::DoGemmStridedBatched(const Layout layout, const
   TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
   TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
   TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
-  //µ÷ÓÃsgemm routine
+  //è°ƒç”¨ä¼˜åŒ–åçš„sgemm routine
   cl_mem temp_buffer = nullptr;
   const auto temp_buffer_provided = temp_buffer != nullptr;
   auto temp_buffer_cpp = temp_buffer_provided ? Buffer<float>(temp_buffer)
@@ -253,7 +253,7 @@ void XgemmStridedBatched<half>::DoGemmStridedBatched(const Layout layout, const 
   TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
   TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
   TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
-  //µ÷ÓÃsgemm routine
+  //è°ƒç”¨ä¼˜åŒ–åçš„gemm routine
   cl_mem temp_buffer = nullptr;
   const auto temp_buffer_provided = temp_buffer != nullptr;
   auto temp_buffer_cpp = temp_buffer_provided ? Buffer<half>(temp_buffer)
@@ -321,7 +321,7 @@ void XgemmStridedBatched<float2>::DoGemmStridedBatched(const Layout layout, cons
   TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
   TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
   TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
-  //µ÷ÓÃsgemm routine
+  //è°ƒç”¨ä¼˜åŒ–åçš„Cgemm routine
   cl_mem temp_buffer = nullptr;
   const auto temp_buffer_provided = temp_buffer != nullptr;
   auto temp_buffer_cpp = temp_buffer_provided ? Buffer<float2>(temp_buffer)
@@ -331,7 +331,7 @@ void XgemmStridedBatched<float2>::DoGemmStridedBatched(const Layout layout, cons
   for (int bid = 0; bid < batch_count; bid++) {
     auto evt = cl_event{};
     auto routine = Xgemm<float2>(queue_, &evt);
-    //¼ÆËãoffset
+    //è®¡ç®—offset
     const int a_offset_batch = a_offset + a_stride * bid;
     const int b_offset_batch = b_offset + b_stride * bid;
     const int c_offset_batch = c_offset + c_stride * bid;

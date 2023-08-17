@@ -28,7 +28,7 @@ public:
 
   // Constructor
   XgemmStridedBatched(Queue &queue, EventPointer event, const std::string &name = "GEMMSTRIDEDBATCHED");
-  
+  //保留原有实现，当不满足要求的时候，可以调用该函数执行clblast原有的计算。
   void DoGemmStridedBatchedDefaultCLBlast(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
                             const size_t m, const size_t n, const size_t k, const T alpha,
                             const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld, const size_t a_stride,
