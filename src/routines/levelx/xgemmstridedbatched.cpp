@@ -47,6 +47,58 @@ XgemmStridedBatched<T>::XgemmStridedBatched(Queue &queue, EventPointer event, co
 }
 
 // =================================================================================================
+//保留原有实现
+template <typename T>
+void XgemmStridedBatched<T>::DoGemmStridedBatchedDefaultCLBlast(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
+                                                  const size_t m, const size_t n, const size_t k, const T alpha,
+                                                  const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld, const size_t a_stride,
+                                                  const Buffer<T> &b_buffer, const size_t b_offset, const size_t b_ld, const size_t b_stride, const T beta,
+                                                  const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld, const size_t c_stride,
+                                                  const size_t batch_count) {
+
+  // Tests for a valid batch count
+  if (batch_count < 1) {
+    throw BLASError(StatusCode::kInvalidBatchCount);
+  }
+
+  // Makes sure the strides are valid
+  if (c_stride == 0) { throw BLASError(StatusCode::kInvalidDimension); }
+
+  // Two methods to choose from, select which one to run
+  const auto do_gemm_direct = Xgemm<T>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+  const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+  // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+  bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+  size_t a_one, a_two, b_one, b_two, c_one, c_two;
+  Xgemm<T>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                             a_one, a_two, b_one, b_two, c_one, c_two,
+                             a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                             gemm_kernel_id);
+
+  // Tests the matrices for validity
+  TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
+  TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
+  TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
+
+  // Selects which version of the batched GEMM to run
+  if (do_gemm_direct) { // single generic kernel
+    BatchedGemmDirect(m, n, k, alpha,
+                      a_buffer, a_offset, a_ld, a_stride,
+                      b_buffer, b_offset, b_ld, b_stride, beta,
+                      c_buffer, c_offset, c_ld, c_stride,
+                      a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                      batch_count);
+  }
+  else { // pre/post-processing plus a very fast kernel
+    BatchedGemmIndirect(m, n, k, alpha,
+                        a_buffer, a_offset, a_ld, a_stride,
+                        b_buffer, b_offset, b_ld, b_stride, beta,
+                        c_buffer, c_offset, c_ld, c_stride,
+                        a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                        a_one, a_two, b_one, b_two, c_one, c_two, batch_count);
+  }
+}
 
 // The main routine
 template <typename T>
@@ -101,7 +153,207 @@ void XgemmStridedBatched<T>::DoGemmStridedBatched(const Layout layout, const Tra
   }
 }
 
+//针对float数据类型，采用以下方式执行。
+template <>
+void XgemmStridedBatched<float>::DoGemmStridedBatched(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
+                                                  const size_t m, const size_t n, const size_t k, const float alpha,
+                                                  const Buffer<float> &a_buffer, const size_t a_offset, const size_t a_ld, const size_t a_stride,
+                                                  const Buffer<float> &b_buffer, const size_t b_offset, const size_t b_ld, const size_t b_stride, const float beta,
+                                                  const Buffer<float> &c_buffer, const size_t c_offset, const size_t c_ld, const size_t c_stride,
+                                                  const size_t batch_count) {
 
+  // Tests for a valid batch count
+  if (batch_count < 1) {
+    throw BLASError(StatusCode::kInvalidBatchCount);
+  }
+
+  // Makes sure the strides are valid
+  if (c_stride == 0) { throw BLASError(StatusCode::kInvalidDimension); }
+
+  // Two methods to choose from, select which one to run
+  const auto do_gemm_direct = Xgemm<float>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+  const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+  // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+  bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+  size_t a_one, a_two, b_one, b_two, c_one, c_two;
+  Xgemm<float>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                             a_one, a_two, b_one, b_two, c_one, c_two,
+                             a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                             gemm_kernel_id);
+
+  // Tests the matrices for validity
+  TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
+  TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
+  TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
+  //调用优化后的sgemm routine
+  cl_mem temp_buffer = nullptr;
+  const auto temp_buffer_provided = temp_buffer != nullptr;
+  auto temp_buffer_cpp = temp_buffer_provided ? Buffer<float>(temp_buffer)
+                                              : Buffer<float>(nullptr);
+  auto eventWaitList = std::vector<cl_event>();
+  auto emptyEventList = std::vector<cl_event>();
+  for (int bid = 0; bid < batch_count; bid++) {
+    auto evt = cl_event{};
+    auto routine = Xgemm<float>(queue_, &evt);
+
+    const int a_offset_batch = a_offset + a_stride * bid;
+    const int b_offset_batch = b_offset + b_stride * bid;
+    const int c_offset_batch = c_offset + c_stride * bid;
+    routine.DoGemm(layout, a_transpose, b_transpose, m, n, k, alpha,
+                    Buffer<float>(a_buffer), a_offset_batch, a_ld,
+                    Buffer<float>(b_buffer), b_offset_batch, b_ld, beta,
+                    Buffer<float>(c_buffer), c_offset_batch, c_ld, temp_buffer_cpp,
+                    temp_buffer_provided);
+    eventWaitList.push_back(evt);
+  }
+  
+  cl_event* eventPtr = eventWaitList.data();
+  clWaitForEvents(eventWaitList.size(), eventPtr);
+
+  return;
+  DoGemmStridedBatchedDefaultCLBlast(layout, a_transpose, b_transpose,
+                                                  m,  n,  k, alpha,
+                                                  a_buffer, a_offset, a_ld, a_stride,
+                                                  b_buffer, b_offset, b_ld, b_stride, beta,
+                                                  c_buffer, c_offset, c_ld, c_stride,
+                                                  batch_count);
+}
+
+
+template <>
+void XgemmStridedBatched<half>::DoGemmStridedBatched(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
+                                                  const size_t m, const size_t n, const size_t k, const half alpha,
+                                                  const Buffer<half> &a_buffer, const size_t a_offset, const size_t a_ld, const size_t a_stride,
+                                                  const Buffer<half> &b_buffer, const size_t b_offset, const size_t b_ld, const size_t b_stride, const half beta,
+                                                  const Buffer<half> &c_buffer, const size_t c_offset, const size_t c_ld, const size_t c_stride,
+                                                  const size_t batch_count) {
+
+  // Tests for a valid batch count
+  if (batch_count < 1) {
+    throw BLASError(StatusCode::kInvalidBatchCount);
+  }
+
+  // Makes sure the strides are valid
+  if (c_stride == 0) { throw BLASError(StatusCode::kInvalidDimension); }
+
+  // Two methods to choose from, select which one to run
+  const auto do_gemm_direct = Xgemm<half>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+  const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+  // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+  bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+  size_t a_one, a_two, b_one, b_two, c_one, c_two;
+  Xgemm<half>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                             a_one, a_two, b_one, b_two, c_one, c_two,
+                             a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                             gemm_kernel_id);
+
+  // Tests the matrices for validity
+  TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
+  TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
+  TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
+  //调用优化后的gemm routine
+  cl_mem temp_buffer = nullptr;
+  const auto temp_buffer_provided = temp_buffer != nullptr;
+  auto temp_buffer_cpp = temp_buffer_provided ? Buffer<half>(temp_buffer)
+                                              : Buffer<half>(nullptr);
+  auto eventWaitList = std::vector<cl_event>();
+  auto emptyEventList = std::vector<cl_event>();
+  for (int bid = 0; bid < batch_count; bid++) {
+    auto evt = cl_event{};
+    auto routine = Xgemm<half>(queue_, &evt);
+
+    const int a_offset_batch = a_offset + a_stride * bid;
+    const int b_offset_batch = b_offset + b_stride * bid;
+    const int c_offset_batch = c_offset + c_stride * bid;
+    routine.DoGemm(layout, a_transpose, b_transpose, m, n, k, alpha,
+                    Buffer<half>(a_buffer), a_offset_batch, a_ld,
+                    Buffer<half>(b_buffer), b_offset_batch, b_ld, beta,
+                    Buffer<half>(c_buffer), c_offset_batch, c_ld, temp_buffer_cpp,
+                    temp_buffer_provided);
+    eventWaitList.push_back(evt);
+  }
+  
+  cl_event* eventPtr = eventWaitList.data();
+  clWaitForEvents(eventWaitList.size(), eventPtr);
+
+  return;
+  DoGemmStridedBatchedDefaultCLBlast(layout, a_transpose, b_transpose,
+                                                  m,  n,  k, alpha,
+                                                  a_buffer, a_offset, a_ld, a_stride,
+                                                  b_buffer, b_offset, b_ld, b_stride, beta,
+                                                  c_buffer, c_offset, c_ld, c_stride,
+                                                  batch_count);
+}
+
+
+
+template <>
+void XgemmStridedBatched<float2>::DoGemmStridedBatched(const Layout layout, const Transpose a_transpose, const Transpose b_transpose,
+                                                  const size_t m, const size_t n, const size_t k, const float2 alpha,
+                                                  const Buffer<float2> &a_buffer, const size_t a_offset, const size_t a_ld, const size_t a_stride,
+                                                  const Buffer<float2> &b_buffer, const size_t b_offset, const size_t b_ld, const size_t b_stride, const float2 beta,
+                                                  const Buffer<float2> &c_buffer, const size_t c_offset, const size_t c_ld, const size_t c_stride,
+                                                  const size_t batch_count) {
+
+  // Tests for a valid batch count
+  if (batch_count < 1) {
+    throw BLASError(StatusCode::kInvalidBatchCount);
+  }
+
+  // Makes sure the strides are valid
+  if (c_stride == 0) { throw BLASError(StatusCode::kInvalidDimension); }
+
+  // Two methods to choose from, select which one to run
+  const auto do_gemm_direct = Xgemm<float2>::UseDirectKernel(m, n, k, db_["XGEMM_MIN_INDIRECT_SIZE"]);
+  const auto gemm_kernel_id = (do_gemm_direct) ? 0 : db_["GEMMK"];
+
+  // Computes the transpose/conjugate options and sets the a/b/c sizes based on that
+  bool a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate;
+  size_t a_one, a_two, b_one, b_two, c_one, c_two;
+  Xgemm<float2>::ProcessArguments(layout, a_transpose, b_transpose, m, n, k,
+                             a_one, a_two, b_one, b_two, c_one, c_two,
+                             a_do_transpose, b_do_transpose, c_do_transpose, a_conjugate, b_conjugate,
+                             gemm_kernel_id);
+
+  // Tests the matrices for validity
+  TestStridedBatchedMatrixA(a_one, a_two, a_buffer, a_offset, a_stride, batch_count, a_ld);
+  TestStridedBatchedMatrixB(b_one, b_two, b_buffer, b_offset, b_stride, batch_count, b_ld);
+  TestStridedBatchedMatrixC(c_one, c_two, c_buffer, c_offset, c_stride, batch_count, c_ld);
+  //调用优化后的Cgemm routine
+  cl_mem temp_buffer = nullptr;
+  const auto temp_buffer_provided = temp_buffer != nullptr;
+  auto temp_buffer_cpp = temp_buffer_provided ? Buffer<float2>(temp_buffer)
+                                              : Buffer<float2>(nullptr);
+  auto eventWaitList = std::vector<cl_event>();
+  auto emptyEventList = std::vector<cl_event>();
+  for (int bid = 0; bid < batch_count; bid++) {
+    auto evt = cl_event{};
+    auto routine = Xgemm<float2>(queue_, &evt);
+    //计算offset
+    const int a_offset_batch = a_offset + a_stride * bid;
+    const int b_offset_batch = b_offset + b_stride * bid;
+    const int c_offset_batch = c_offset + c_stride * bid;
+    routine.DoGemm(layout, a_transpose, b_transpose, m, n, k, alpha,
+                    Buffer<float2>(a_buffer), a_offset_batch, a_ld,
+                    Buffer<float2>(b_buffer), b_offset_batch, b_ld, beta,
+                    Buffer<float2>(c_buffer), c_offset_batch, c_ld, temp_buffer_cpp,
+                    temp_buffer_provided);
+    eventWaitList.push_back(evt);
+  }
+  
+  cl_event* eventPtr = eventWaitList.data();
+  clWaitForEvents(eventWaitList.size(), eventPtr);
+
+  return;
+  DoGemmStridedBatchedDefaultCLBlast(layout, a_transpose, b_transpose,
+                                                  m,  n,  k, alpha,
+                                                  a_buffer, a_offset, a_ld, a_stride,
+                                                  b_buffer, b_offset, b_ld, b_stride, beta,
+                                                  c_buffer, c_offset, c_ld, c_stride,
+                                                  batch_count);
+}
 // =================================================================================================
 
 // The indirect version of batched GEMM. This uses the faster but non-general kernel. It has specific
