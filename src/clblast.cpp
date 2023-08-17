@@ -2378,6 +2378,55 @@ template StatusCode PUBLIC_API Convgemm<half>(const KernelMode,
                                               cl_mem, const size_t,
                                               cl_command_queue*, cl_event*);
 
+template <typename T>
+StatusCode Convgemm_colBuffer(const KernelMode kernel_mode,
+                    const size_t channels, const size_t height, const size_t width, const size_t kernel_h, const size_t kernel_w, const size_t pad_h, const size_t pad_w, const size_t stride_h, const size_t stride_w, const size_t dilation_h, const size_t dilation_w, const size_t num_kernels, const size_t batch_count,
+                    const cl_mem im_buffer, const size_t im_offset,
+                    const cl_mem kernel_buffer, const size_t kernel_offset,
+                    cl_mem result_buffer, const size_t result_offset,
+                    cl_command_queue* queue, cl_event* event, cl_mem col_buffer) {
+  try {
+    const auto size_h = height + 2 * pad_h;
+    const auto padding_h = dilation_h * (kernel_h - 1) + 1;
+    const auto output_h =
+        (size_h >= padding_h) ? (size_h - padding_h) / stride_h + 1 : 1;
+    const auto size_w = width + 2 * pad_w;
+    const auto padding_w = dilation_w * (kernel_w - 1) + 1;
+    const auto output_w =
+        (size_w >= padding_w) ? (size_w - padding_w) / stride_w + 1 : 1;
+    const auto col_size = Ceil(kernel_h * kernel_w * channels, 32) * Ceil(output_h * output_w, 8) * batch_count;
+
+    const Buffer<T>& col_Buff = Buffer<T>(col_buffer);
+    assert(col_Buff.GetSize() >= col_size);//user must provide col_buffer first;
+    auto queue_cpp = Queue(*queue);
+    auto routine = Xconvgemm<T>(queue_cpp, event);
+    routine.DoConvgemm(kernel_mode,
+                       channels, height, width, kernel_h, kernel_w, pad_h, pad_w, stride_h, stride_w, dilation_h, dilation_w, num_kernels, batch_count,
+                       Buffer<T>(im_buffer), im_offset,
+                       Buffer<T>(kernel_buffer), kernel_offset,
+                       Buffer<T>(result_buffer), result_offset, col_Buff);
+    return StatusCode::kSuccess;
+  } catch (...) { return DispatchException(); }
+}
+template StatusCode PUBLIC_API Convgemm_colBuffer<float>(const KernelMode,
+                                               const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t,
+                                               const cl_mem, const size_t,
+                                               const cl_mem, const size_t,
+                                               cl_mem, const size_t,
+                                               cl_command_queue*, cl_event*, cl_mem);
+template StatusCode PUBLIC_API Convgemm_colBuffer<double>(const KernelMode,
+                                                const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t,
+                                                const cl_mem, const size_t,
+                                                const cl_mem, const size_t,
+                                                cl_mem, const size_t,
+                                                cl_command_queue*, cl_event*, cl_mem);
+template StatusCode PUBLIC_API Convgemm_colBuffer<half>(const KernelMode,
+                                              const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t, const size_t,
+                                              const cl_mem, const size_t,
+                                              const cl_mem, const size_t,
+                                              cl_mem, const size_t,
+                                              cl_command_queue*, cl_event*, cl_mem);
+
 // Batched version of AXPY: SAXPYBATCHED/DAXPYBATCHED/CAXPYBATCHED/ZAXPYBATCHED/HAXPYBATCHED
 template <typename T>
 StatusCode AxpyBatched(const size_t n,
