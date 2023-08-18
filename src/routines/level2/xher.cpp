@@ -111,10 +111,27 @@ namespace clblast
     size_t VEC_SIZE = 1, WGSX = 64, WGSY = 4, WPTY = 16;
     if (sizeof(T) == 2)
     {
-      VEC_SIZE = 4;
-      WGSX = 64;
-      WGSY = 4;
-      WPTY = 16;
+      if (n <= 1024)
+      {
+        VEC_SIZE = 4;
+        WGSX = 64;
+        WGSY = 2;
+        WPTY = 3;
+      }
+      else if (n <= 2048)
+      {
+        VEC_SIZE = 4;
+        WGSX = 64;
+        WGSY = 2;
+        WPTY = 5;
+      }
+      else
+      {
+        VEC_SIZE = 4;
+        WGSX = 64;
+        WGSY = 4;
+        WPTY = 16;
+      }
     }
     else if (sizeof(T) == 4)
     {
