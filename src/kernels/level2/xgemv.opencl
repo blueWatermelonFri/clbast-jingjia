@@ -114,6 +114,35 @@ void XgemvCol(const int m, const int n,
             }
           }
 
+        // For triangular banded matrices
+        #elif defined(ROUTINE_TBMV)
+          if (parameter == 1 || parameter == 3) {
+            if (x <= y) {
+              const int m = kl - y;
+              if (x >= y-kl && x <= y) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
+            }
+          }
+          else {
+            if (x >= y) {
+              const int m = -y;
+              if (x >= y && x < y+kl+1) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
+            }
+          }
+
         // General matrices
         #else
           avec = agm_v[a_ld * y + x + a_offset];
@@ -275,6 +304,35 @@ __kernel void XgemvRow(const int m, const int n,
             avec = agm_v[a_ld * y + x + a_offset];
             if (parameter >= 2 && y == x) {
               SetToOne(avec);
+            }
+          }
+
+        // For triangular banded matrices
+        #elif defined(ROUTINE_TBMV)
+          if (parameter == 1 || parameter == 3) {
+            if (x <= y) {
+              const int m = kl - y;
+              if (x >= y-kl && x <= y) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
+            }
+          }
+          else {
+            if (x >= y) {
+              const int m = -y;
+              if (x >= y && x < y+kl+1) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
             }
           }
 
