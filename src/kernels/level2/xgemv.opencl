@@ -103,6 +103,37 @@ void XgemvCol(const int m, const int n,
               COMPLEX_CONJUGATE(avec);
             #endif
           }
+        
+          // For symmetric/hermitian packed matrices
+          #elif defined(ROUTINE_HPMV) || defined(ROUTINE_SPMV)
+          if (parameter == 1) {//upper;
+            if (x <= y) {//upper[lower]
+              avec = agm_v[((y+1)*y)/2 + x + a_offset];
+              #if defined(ROUTINE_HPMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {//upper[upper]
+              avec = agm_v[((x+1)*x)/2 + y + a_offset];
+              #if defined(ROUTINE_HPMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
+          }
+          else {//lower;
+            if (x >= y) {//lower[upper];
+              avec = agm_v[((2*a_ld-(y+1))*y)/2 + x + a_offset];
+              #if defined(ROUTINE_HPMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {//lower[lower];
+              avec = agm_v[((2*a_ld-(x+1))*x)/2 + y + a_offset];
+              #if defined(ROUTINE_HPMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
+          }
 
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
@@ -266,6 +297,37 @@ __kernel void XgemvRow(const int m, const int n,
             #if defined(ROUTINE_HEMV)
               COMPLEX_CONJUGATE(avec);
             #endif
+          }
+        
+        // For symmetric/hermitian packed matrices
+        #elif defined(ROUTINE_HPMV) || defined(ROUTINE_SPMV)
+          if (parameter == 1) {
+            if (x <= y) {
+              avec = agm_v[((y+1)*y)/2 + x + a_offset];
+              #if defined(ROUTINE_HPMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {
+              avec = agm_v[((x+1)*x)/2 + y + a_offset];
+              #if defined(ROUTINE_HPMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
+          }
+          else {
+            if (x >= y) {
+              avec = agm_v[((2*a_ld-(y+1))*y)/2 + x + a_offset];
+              #if defined(ROUTINE_HPMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {
+              avec = agm_v[((2*a_ld-(x+1))*x)/2 + y + a_offset];
+              #if defined(ROUTINE_HPMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
           }
 
         // Triangular matrices
