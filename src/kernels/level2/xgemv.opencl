@@ -336,6 +336,7 @@ __kernel void XgemvRow(const int m, const int n,
             }
           }
 
+
         // General matrices
         #else
           avec = agm_v[a_ld * y + x + a_offset];
