@@ -113,6 +113,30 @@ void XgemvCol(const int m, const int n,
               SetToOne(avec);
             }
           }
+          
+  #elif defined(ROUTINE_TPMV)
+    if (parameter == 1 || parameter == 3) {
+      if (x <= y) {
+        result = agm[((y+1)*y)/2 + x + a_offset];
+        if (parameter >= 2 && y == x) {
+          SetToOne(result);
+        }
+      }
+      else {
+        SetToZero(result);
+      }
+    }
+    else {
+      if (x >= y) {
+        result = agm[((2*a_ld-(y+1))*y)/2 + x + a_offset];
+        if (parameter >= 2 && y == x) {
+          SetToOne(result);
+        }
+      }
+      else {
+        SetToZero(result);
+      }
+    }
 
         // General matrices
         #else
@@ -120,8 +144,6 @@ void XgemvCol(const int m, const int n,
         #endif
 
         if (do_conjugate == 1) { COMPLEX_CONJUGATE(avec); }
-
-
 
         #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
