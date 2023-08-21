@@ -121,6 +121,8 @@ void XgemvCol(const int m, const int n,
 
         if (do_conjugate == 1) { COMPLEX_CONJUGATE(avec); }
 
+
+
         #if VEC_SIZE == 1
           MultiplyAdd(acc2[0], xlm[kwp], avec);
         #elif VEC_SIZE == 4
