@@ -113,6 +113,30 @@ void XgemvCol(const int m, const int n,
               SetToOne(avec);
             }
           }
+          
+        #elif defined(ROUTINE_TPMV)
+          if (parameter == 1 || parameter == 3) {
+            if (x <= y) {
+              avec = agm_v[((y+1)*y)/2 + x + a_offset];
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
+            }
+          }
+          else {
+            if (x >= y) {
+              avec = agm_v[((2*a_ld-(y+1))*y)/2 + x + a_offset];
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
+            }
+          }
 
         // General matrices
         #else
@@ -275,6 +299,30 @@ __kernel void XgemvRow(const int m, const int n,
             avec = agm_v[a_ld * y + x + a_offset];
             if (parameter >= 2 && y == x) {
               SetToOne(avec);
+            }
+          }
+
+        #elif defined(ROUTINE_TPMV)
+          if (parameter == 1 || parameter == 3) {
+            if (x <= y) {
+              avec = agm_v[((y+1)*y)/2 + x + a_offset];
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
+            }
+          }
+          else {
+            if (x >= y) {
+              avec = agm_v[((2*a_ld-(y+1))*y)/2 + x + a_offset];
+              if (parameter >= 2 && y == x) {
+                SetToOne(avec);
+              }
+            }
+            else {
+              SetToZero(avec);
             }
           }
 

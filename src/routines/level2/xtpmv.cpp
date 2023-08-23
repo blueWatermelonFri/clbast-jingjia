@@ -37,7 +37,8 @@ void Xtpmv<T>::DoTpmv(const Layout layout, const Triangle triangle,
 
   // Creates a copy of X: a temporary scratch buffer
   auto scratch_buffer = Buffer<T>(context_, n*x_inc + x_offset);
-  x_buffer.CopyTo(queue_, n*x_inc + x_offset, scratch_buffer);
+  clEnqueueCopyBuffer(queue_(), x_buffer(), scratch_buffer(), 0, 0, (n*x_inc + x_offset)*sizeof(T), 0,
+                                   nullptr, Routine::event_);
 
   // The data is either in the upper or lower triangle
   size_t is_upper = ((triangle == Triangle::kUpper && layout != Layout::kRowMajor) ||
