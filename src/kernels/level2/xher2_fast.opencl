@@ -429,6 +429,11 @@ __kernel void Xher2(const int n, const real_arg arg_alpha,
                     const int a_ld, const int is_upper, const int is_rowmajor,
                     const int WPTX, const int WPTY) {
   const real alpha = GetRealArg(arg_alpha);
+  if(IsZero(alpha))
+  {
+    return;       // fix bug while alpha=0.00+0.00i
+  }
+
   real alpha1 = alpha;
   real alpha2 = alpha;
 #if defined(ROUTINE_HER2) || defined(ROUTINE_HPR2)
