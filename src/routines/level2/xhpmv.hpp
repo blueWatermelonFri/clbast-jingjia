@@ -28,12 +28,27 @@ class Xhpmv: public Xgemv<T> {
 
   // Uses the generic matrix-vector routine
   using Xgemv<T>::MatVec;
+  // Uses methods and variables the regular Xgemm routine
+  using Xgemv<T>::queue_;
+  using Xgemv<T>::context_;
+  using Xgemv<T>::device_;
+  using Xgemv<T>::program_;
+  using Xgemv<T>::event_;
 
   // Constructor
   Xhpmv(Queue &queue, EventPointer event, const std::string &name = "HPMV");
 
   // Templated-precision implementation of the routine
   void DoHpmv(const Layout layout, const Triangle triangle,
+              const size_t n,
+              const T alpha,
+              const Buffer<T> &ap_buffer, const size_t ap_offset,
+              const Buffer<T> &x_buffer, const size_t x_offset, const size_t x_inc,
+              const T beta,
+              const Buffer<T> &y_buffer, const size_t y_offset, const size_t y_inc);
+
+  // Add a separate member function for default implementation
+  void DoHpmvDefault(const Layout layout, const Triangle triangle,
               const size_t n,
               const T alpha,
               const Buffer<T> &ap_buffer, const size_t ap_offset,
