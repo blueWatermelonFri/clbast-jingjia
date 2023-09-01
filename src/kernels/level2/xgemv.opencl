@@ -135,6 +135,45 @@ void XgemvCol(const int m, const int n,
             }
           }
 
+        // For symmetric/hermitian banded matrices
+        #elif defined(ROUTINE_HBMV) || defined(ROUTINE_SBMV)
+          if (parameter == 1) {
+            if (x <= y) {
+              const int m = kl - y;
+              if (x >= y-kl && x <= y) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              #if defined(ROUTINE_HBMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {
+              const int m = kl - x;
+              if (y >= x-kl && y <= x) { avec = agm_v[a_ld*x + m + y + a_offset]; }
+              else { SetToZero(avec); }
+              #if defined(ROUTINE_HBMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
+          }
+          else {
+            if (x >= y) {
+              const int m = -y;
+              if (x >= y && x < y+kl+1) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              #if defined(ROUTINE_HBMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {
+              const int m = -x;
+              if (y >= x && y < x+kl+1) { avec = agm_v[a_ld*x + m + y + a_offset]; }
+              else { SetToZero(avec); }
+              #if defined(ROUTINE_HBMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
+          }
+
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
           if (((parameter == 0 || parameter == 2) && y <= x) ||
@@ -382,6 +421,45 @@ __kernel void XgemvRow(const int m, const int n,
               #endif
             }
           }
+
+        // For symmetric/hermitian banded matrices
+        #elif defined(ROUTINE_HBMV) || defined(ROUTINE_SBMV)
+          if (parameter == 1) {
+            if (x <= y) {
+              const int m = kl - y;
+              if (x >= y-kl && x <= y) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+              else { SetToZero(avec); }
+              #if defined(ROUTINE_HBMV)
+                if (x == y) { avec.y = ZERO; }
+              #endif
+            }
+            else {
+              const int m = kl - x;
+              if (y >= x-kl && y <= x) { avec = agm_v[a_ld*x + m + y + a_offset]; }
+              else { SetToZero(avec); }
+              #if defined(ROUTINE_HBMV)
+                COMPLEX_CONJUGATE(avec);
+              #endif
+            }
+          }
+        else {
+          if (x >= y) {
+            const int m = -y;
+            if (x >= y && x < y+kl+1) { avec = agm_v[a_ld*y + m + x + a_offset]; }
+            else { SetToZero(avec); }
+            #if defined(ROUTINE_HBMV)
+              if (x == y) { avec.y = ZERO; }
+            #endif
+          }
+          else {
+            const int m = -x;
+            if (y >= x && y < x+kl+1) { avec = agm_v[a_ld*x + m + y + a_offset]; }
+            else { SetToZero(avec); }
+            #if defined(ROUTINE_HBMV)
+              COMPLEX_CONJUGATE(avec);
+            #endif
+          }
+        }
 
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
