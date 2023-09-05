@@ -16,7 +16,7 @@ for k in 1 5 10; do
         echo "transA: ${StransA[i]} transB: ${StransB[i]} precision: ${Sprecision[i]}"
         for n in 256 512 768 1024 1280 1536 1792 2048; do
             echo "Runing m: $n,  n: $n,  k: $n"
-            ../../build/clblast_client_xgemmbatched -clblas 0 -cblas 0 -warm_up -layout $layout -transA ${StransA[i]} -transB ${StransB[i]} -m $n -n $n -k $n -batch_num $k -warm_up true -runs 10 -precision ${Sprecision[i]} >> $outputname
+            ../../build/clblast_client_xgemmbatched -clblas 0 -cblas 0 -layout $layout -transA ${StransA[i]} -transB ${StransB[i]} -m $n -n $n -k $n -batch_num $k -warm_up true -runs 10 -precision ${Sprecision[i]} >> $outputname
         done
     done
 done
