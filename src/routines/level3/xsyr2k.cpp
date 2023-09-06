@@ -13,7 +13,7 @@
 
 #include "routines/level3/xsyr2k.hpp"
 #include "routines/level3/xgemm.hpp"
-
+#include "routines/level3/xgemm_syrk.hpp"
 #include <string>
 #include <vector>
 
@@ -28,9 +28,9 @@ Xsyr2k<T>::Xsyr2k(Queue &queue, EventPointer event, const std::string &name):
 
 // =================================================================================================
 
-// The main routine
+// 原始clblast routine
 template <typename T>
-void Xsyr2k<T>::DoSyr2k(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
+void Xsyr2k<T>::DoSyr2kOld(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
                         const size_t n, const size_t k,
                         const T alpha,
                         const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
@@ -55,6 +55,61 @@ void Xsyr2k<T>::DoSyr2k(const Layout layout, const Triangle triangle, const Tran
 }
 
 // =================================================================================================
+
+//该routine是优化后的clblast 实现，两次调用syrk
+template <typename T>
+void Xsyr2k<T>::DoSyr2k(const Layout layout, const Triangle triangle, const Transpose ab_transpose,
+                        const size_t n, const size_t k,
+                        const T alpha,
+                        const Buffer<T> &a_buffer, const size_t a_offset, const size_t a_ld,
+                        const Buffer<T> &b_buffer, const size_t b_offset, const size_t b_ld,
+                        const T beta,
+                        const Buffer<T> &c_buffer, const size_t c_offset, const size_t c_ld) {
+
+  // Runs the first matrix multiplication
+  auto first_syrk_event = Event();
+  const auto negated_ab_transpose = (ab_transpose != Transpose::kNo) ? Transpose::kNo : Transpose::kYes;
+  if(n>=512){
+       cl_mem temp_buffer =nullptr;
+       auto routine = XgemmSyrk<T>(queue_, event_);
+       const auto temp_buffer_provided = temp_buffer != nullptr;
+       auto temp_buffer_cpp = temp_buffer_provided ? Buffer<T>(temp_buffer) : Buffer<T>(nullptr);
+       routine.DoGemmSYRK(layout, triangle, 
+                     ab_transpose, negated_ab_transpose, n , n,  k,
+                     alpha,
+                     a_buffer, a_offset, a_ld,
+                     b_buffer,  b_offset, b_ld,
+                     beta,
+                     c_buffer,  c_offset, c_ld,
+                     temp_buffer_cpp, temp_buffer_provided, first_syrk_event.pointer());
+
+       first_syrk_event.WaitForCompletion();
+       // Swaps the arguments for matrices A and B, and sets 'beta' to 1
+       auto one = ConstantOne<T>();
+
+       routine.DoGemmSYRK(layout, triangle, 
+                            ab_transpose, negated_ab_transpose, n , n,  k,
+                            alpha,
+                            b_buffer,  b_offset, b_ld,
+                            a_buffer, a_offset, a_ld,
+                            one,
+                            c_buffer,  c_offset, c_ld,
+                            temp_buffer_cpp, temp_buffer_provided, event_);
+  }
+  else{
+  SyrkAB(layout, triangle, ab_transpose, negated_ab_transpose, n, k, alpha,
+         a_buffer, a_offset, a_ld, b_buffer, b_offset, b_ld, beta, c_buffer, c_offset, c_ld,
+         first_syrk_event.pointer());
+  first_syrk_event.WaitForCompletion();
+  // Swaps the arguments for matrices A and B, and sets 'beta' to 1
+  auto one = ConstantOne<T>();
+  SyrkAB(layout, triangle, ab_transpose, negated_ab_transpose, n, k, alpha,
+         b_buffer, b_offset, b_ld, a_buffer, a_offset, a_ld, one, c_buffer, c_offset, c_ld,
+         event_);
+  }
+}
+
+
 
 // Compiles the templated class
 template class Xsyr2k<half>;

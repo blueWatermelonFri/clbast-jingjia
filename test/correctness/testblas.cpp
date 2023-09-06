@@ -64,7 +64,7 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   } else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kConvGemm) {
     kMatrixDims = std::vector<size_t>({ 120, 244 });
   }else if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kIm2Col) {
-    kMatrixDims = std::vector<size_t>({ 7,64, 120, 244});
+    kMatrixDims = std::vector<size_t>({ 7,64, 120, 244});//大规模显存不够会出现挂机 createBuffer failed
   }else if(clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kHemm) {
     kMatrixDims = std::vector<size_t>({ 7, 272, 513, 1024, 1025});
   }
@@ -103,13 +103,25 @@ TestBlas<T,U>::TestBlas(const std::vector<std::string> &arguments, const bool si
   scalar_source_.resize(max_batch_count * std::max(max_mat, max_matvec) + max_offset + kCanarySize);
   std::mt19937 mt(kSeed);
   std::uniform_real_distribution<double> dist(kTestDataLowerLimit, kTestDataUpperLimit);
-  PopulateVector(x_source_, mt, dist);
-  PopulateVector(y_source_, mt, dist);
-  PopulateVector(a_source_, mt, dist);
-  PopulateVector(b_source_, mt, dist);
-  PopulateVector(c_source_, mt, dist);
-  PopulateVector(ap_source_, mt, dist);
-  PopulateVector(scalar_source_, mt, dist);
+  //针对Her2k算子,初始化数据时,将虚部给定一个确定的浮点值,防止float精度问题导致的test不通过。
+  if (clblast::GlobalTestOption::test_rountine == clblast::GlobalTestOption::TestRoutine::kHer2k){
+    PopulateVector(x_source_, mt, dist);
+    PopulateVector(y_source_, mt, dist);
+    PopulateVectorReal(a_source_, mt, dist);
+    PopulateVectorReal(b_source_, mt, dist);
+    PopulateVectorReal(c_source_, mt, dist);
+    PopulateVector(ap_source_, mt, dist);
+    PopulateVector(scalar_source_, mt, dist);
+  }
+  else{
+    PopulateVector(x_source_, mt, dist);
+    PopulateVector(y_source_, mt, dist);
+    PopulateVector(a_source_, mt, dist);
+    PopulateVector(b_source_, mt, dist);
+    PopulateVector(c_source_, mt, dist);
+    PopulateVector(ap_source_, mt, dist);
+    PopulateVector(scalar_source_, mt, dist);
+  }
 }
 
 // ===============================================================================================

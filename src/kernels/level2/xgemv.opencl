@@ -89,6 +89,21 @@ void XgemvCol(const int m, const int n,
           if(i >= 0 && i < iLim)
             avec = agm_v[a_ld * y + i + a_offset];
 
+        // For symmetric/hermitian matrices
+        #elif defined(ROUTINE_HEMV) || defined(ROUTINE_SYMV)
+          if ((parameter == 0 && y <= x) || (parameter == 1 && x <= y)) {
+            avec = agm_v[a_ld * y + x + a_offset];
+            #if defined(ROUTINE_HEMV)
+              if (x == y) { avec.y = ZERO; }
+            #endif
+          }
+          else {
+            avec = agm_v[a_ld * x + y + a_offset];
+            #if defined(ROUTINE_HEMV)
+              COMPLEX_CONJUGATE(avec);
+            #endif
+          }
+
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
           if (((parameter == 0 || parameter == 2) && y <= x) ||
@@ -237,6 +252,21 @@ __kernel void XgemvRow(const int m, const int n,
           int i = ku + x - y;
           if(i >= 0 && i < iLim)
             avec = agm_v[a_ld * y + i + a_offset];
+
+        // For symmetric/hermitian matrices
+        #elif defined(ROUTINE_HEMV) || defined(ROUTINE_SYMV)
+          if ((parameter == 0 && y <= x) || (parameter == 1 && x <= y)) {
+            avec = agm_v[a_ld * y + x + a_offset];
+            #if defined(ROUTINE_HEMV)
+              if (x == y) { avec.y = ZERO; }
+            #endif
+          }
+          else {
+            avec = agm_v[a_ld * x + y + a_offset];
+            #if defined(ROUTINE_HEMV)
+              COMPLEX_CONJUGATE(avec);
+            #endif
+          }
 
         // Triangular matrices
         #elif defined(ROUTINE_TRMV)
