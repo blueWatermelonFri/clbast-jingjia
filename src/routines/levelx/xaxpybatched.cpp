@@ -62,9 +62,9 @@ void XaxpyBatched<T>::DoAxpyBatched(const size_t n, const std::vector<T> &alphas
   auto x_offsets_device = Buffer<int>(context_, BufferAccess::kReadWrite, batch_count);
   auto y_offsets_device = Buffer<int>(context_, BufferAccess::kReadWrite, batch_count);
   auto alphas_device = Buffer<T>(context_, BufferAccess::kReadWrite, batch_count);
-  x_offsets_device.Write(queue_, batch_count, x_offsets_int);
-  y_offsets_device.Write(queue_, batch_count, y_offsets_int);
-  alphas_device.Write(queue_, batch_count, alphas);
+  clEnqueueWriteBuffer(queue_(), x_offsets_device(), CL_FALSE, 0, batch_count*sizeof(int), x_offsets_int.data(), 0, nullptr, nullptr);
+  clEnqueueWriteBuffer(queue_(), y_offsets_device(), CL_FALSE, 0, batch_count*sizeof(int), y_offsets_int.data(), 0, nullptr, nullptr);
+  clEnqueueWriteBuffer(queue_(), alphas_device(), CL_FALSE, 0, batch_count*sizeof(T), alphas.data(), 0, nullptr, nullptr);
 
   // Retrieves the Xaxpy kernel from the compiled binary
   auto kernel = Kernel(program_, "XaxpyBatched");

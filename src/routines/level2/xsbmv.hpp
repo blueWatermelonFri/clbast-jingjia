@@ -29,6 +29,15 @@ class Xsbmv: public Xgemv<T> {
   // Uses the generic matrix-vector routine
   using Xgemv<T>::MatVec;
 
+  // Uses methods and variables the regular Xgemm routine
+  using Xgemv<T>::routine_name_;
+  using Xgemv<T>::queue_;
+  using Xgemv<T>::context_;
+  using Xgemv<T>::device_;
+  using Xgemv<T>::program_;
+  using Xgemv<T>::db_;
+  using Xgemv<T>::event_;
+
   // Constructor
   Xsbmv(Queue &queue, EventPointer event, const std::string &name = "SBMV");
 

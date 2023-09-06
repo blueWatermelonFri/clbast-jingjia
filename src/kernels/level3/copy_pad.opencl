@@ -135,7 +135,7 @@ void CopyMatrix(const int src_one, const int src_two,
 }
 
 // =================================================================================================
-#if defined(ROUTINE_GEMMBATCHED)
+#if defined(ROUTINE_GEMMBATCHED) || defined(ROUTINE_CONVGEMM)
 
 // Batched version of the above
 __kernel __attribute__((reqd_work_group_size(PAD_DIMX, PAD_DIMY, 1)))
