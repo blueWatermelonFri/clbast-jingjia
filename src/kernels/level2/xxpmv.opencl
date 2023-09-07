@@ -33,7 +33,11 @@ __kernel void XspmvL(const int n, const __global real* restrict agm,
   __private real total;
   SetToZero(total);
 
-  __local real sA[QUARTER_WGSX_P][X_WGS_P*3];
+  #if defined(ROUTINE_SPMV)
+  __local real sA[QUARTER_WGSX_P][X_WGS_P*5]; //float: 4K; half: 2k; complex: 8K;
+  #elif defined(ROUTINE_HPMV)
+  __local real sA[QUARTER_WGSX_P][X_WGS_P*3]; //float: 4K; half: 2k; complex: 8K;
+  #endif
   __local real sx_blk[X_WGS_P];
   __local real sx_jj[X_WGS_P];
 
@@ -352,6 +356,7 @@ __kernel void XspmvL(const int n, const __global real* restrict agm,
         Asp16(lid_x4, lid_y4 + QUARTER_WGSX_P * k) = psums_t[k];
       }
       barrier(CLK_LOCAL_MEM_FENCE);
+
       if (lid_y4 < 4 &&
           (partial == 0 || lid_x4 + lid_y4 * QUARTER_WGSX_P < partial)) {
         int y4_nb4 = lid_y4 * QUARTER_WGSX_P;
@@ -371,6 +376,7 @@ __kernel void XspmvL(const int n, const __global real* restrict agm,
         Add(psum_t, psum_t, Asp16(lid_x4, 14 + y4_nb4));
         Add(psum_t, psum_t, Asp16(lid_x4, 15 + y4_nb4));
         dgm[group_id * a_ld + jj * X_WGS_P + y4_nb4 + lid_x4] = psum_t;
+
       }
       barrier(CLK_LOCAL_MEM_FENCE);
     }
@@ -443,7 +449,11 @@ __kernel void XspmvU(const int n, const __global real* restrict agm,
   __private real total;
   SetToZero(total);
 
-  __local real sA[QUARTER_WGSX_P][X_WGS_P*3];
+  #if defined(ROUTINE_SPMV)
+  __local real sA[QUARTER_WGSX_P][X_WGS_P*5]; //float: 4K; half: 2k; complex: 8K;
+  #elif defined(ROUTINE_HPMV)
+  __local real sA[QUARTER_WGSX_P][X_WGS_P*3]; //float: 4K; half: 2k; complex: 8K;
+  #endif
   __local real sx_blk[X_WGS_P];
   __local real sx_jj [X_WGS_P];
 
