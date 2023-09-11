@@ -86,6 +86,68 @@ void XaxpyBatched<T>::DoAxpyBatched(const size_t n, const std::vector<T> &alphas
   RunKernel(kernel, queue_, device_, global, local, event_);
 }
 
+// For Half type
+template <>
+void XaxpyBatched<half>::DoAxpyBatched(const size_t n, const std::vector<half> &alphas,
+                                    const Buffer<half> &x_buffer, const std::vector<size_t> &x_offsets, const size_t x_inc,
+                                    const Buffer<half> &y_buffer, const std::vector<size_t> &y_offsets, const size_t y_inc,
+                                    const size_t batch_count) {
+
+  // Tests for a valid batch count
+  if ((batch_count < 1) || (alphas.size() != batch_count) ||
+      (x_offsets.size() != batch_count) || (y_offsets.size() != batch_count)) {
+    throw BLASError(StatusCode::kInvalidBatchCount);
+  }
+
+  // Makes sure all dimensions are larger than zero
+  if (n == 0) { throw BLASError(StatusCode::kInvalidDimension); }
+
+  // Tests the vectors for validity
+  for (auto batch = size_t{0}; batch < batch_count; ++batch) {
+    TestVectorX(n, x_buffer, x_offsets[batch], x_inc);
+    TestVectorY(n, y_buffer, y_offsets[batch], y_inc);
+  }
+
+  // Upload the arguments to the device
+  auto x_offsets_int = std::vector<int>(batch_count);
+  auto y_offsets_int = std::vector<int>(batch_count);
+  for (auto batch = size_t{ 0 }; batch < batch_count; ++batch) {
+    x_offsets_int[batch] = static_cast<int>(x_offsets[batch]);
+    y_offsets_int[batch] = static_cast<int>(y_offsets[batch]);
+  }
+  
+  auto alphas_float = std::vector<float>(batch_count);
+  for (auto batch = size_t{ 0 }; batch < batch_count; ++batch) {
+      alphas_float[batch] = GetRealArg(alphas[batch]);
+  }
+  
+  auto x_offsets_device = Buffer<int>(context_, BufferAccess::kReadWrite, batch_count);
+  auto y_offsets_device = Buffer<int>(context_, BufferAccess::kReadWrite, batch_count);
+  auto alphas_device = Buffer<float>(context_, BufferAccess::kReadWrite, batch_count);
+  clEnqueueWriteBuffer(queue_(), x_offsets_device(), CL_FALSE, 0, batch_count*sizeof(int), x_offsets_int.data(), 0, nullptr, nullptr);
+  clEnqueueWriteBuffer(queue_(), y_offsets_device(), CL_FALSE, 0, batch_count*sizeof(int), y_offsets_int.data(), 0, nullptr, nullptr);
+  clEnqueueWriteBuffer(queue_(), alphas_device(), CL_FALSE, 0, batch_count*sizeof(float), alphas_float.data(), 0, nullptr, nullptr);
+
+  // Retrieves the Xaxpy kernel from the compiled binary
+  auto kernel = Kernel(program_, "XaxpyBatched");
+
+  // Sets the kernel arguments
+  kernel.SetArgument(0, static_cast<int>(n));
+  kernel.SetArgument(1, alphas_device());
+  kernel.SetArgument(2, x_buffer());
+  kernel.SetArgument(3, x_offsets_device());
+  kernel.SetArgument(4, static_cast<int>(x_inc));
+  kernel.SetArgument(5, y_buffer());
+  kernel.SetArgument(6, y_offsets_device());
+  kernel.SetArgument(7, static_cast<int>(y_inc));
+
+  // Launches the kernel
+  auto n_ceiled = Ceil(n, db_["WGS"]*db_["WPT"]);
+  auto global = std::vector<size_t>{n_ceiled/db_["WPT"], batch_count};
+  auto local = std::vector<size_t>{db_["WGS"], 1};
+  RunKernel(kernel, queue_, device_, global, local, event_);
+}
+
 // =================================================================================================
 
 // Compiles the templated class

@@ -14,7 +14,7 @@ echo "----------------------------------------------Testing XAXPYBATCHED--------
 cd $BUILD
 make "./$EXE"_xaxpybatched -j4
  
-for PRECISION in 32 3232
+for PRECISION in 16 32 3232
 do
     for DIMENSION in 16384 32768 49152 65536 81920 98304 114688 131072 147456 163840
     do

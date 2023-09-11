@@ -11,6 +11,7 @@ EXE="clblast_test"
 echo "----------------------------------------------Testing XAXPYBATCHED----------------------------------------------------------"
 
 cd $BUILD
+make "./$EXE"_xaxpybatched -j4
 
 "./$EXE"_xaxpybatched
 
