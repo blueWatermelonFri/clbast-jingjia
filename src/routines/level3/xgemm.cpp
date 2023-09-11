@@ -288,7 +288,9 @@ namespace clblast
 
         kernel.SetArgument(args++, kertype.GetAConjSign(rj_a_transpose));
         kernel.SetArgument(args++, kertype.GetBConjSign(rj_b_transpose));
-
+        kernel.SetArgument(args++, rj_a_offset);
+        kernel.SetArgument(args++, rj_b_offset);
+        kernel.SetArgument(args++, rj_c_offset);
         const auto global_dim = kertype.GetGlobalDim(rj_m, rj_n, rj_k);
         const auto block_dim = kertype.GetBlockDim(rj_m, rj_n, rj_k);
 
@@ -341,7 +343,9 @@ namespace clblast
 
         kernel.SetArgument(args++, kertype.GetAConjSign(a_transpose));
         kernel.SetArgument(args++, kertype.GetBConjSign(b_transpose));
-
+        kernel.SetArgument(args++, a_offset);
+        kernel.SetArgument(args++, b_offset);
+        kernel.SetArgument(args++, c_offset);
         const auto global_dim = kertype.GetGlobalDim(m, n, k);
         const auto block_dim = kertype.GetBlockDim(m, n, k);
 
@@ -444,7 +448,7 @@ namespace clblast
         kernel_name = bAligned ? "sgemm_nn_non_aligned" : "sgemm_nn";
       }
     }
-    printf("kernel_name:%s\n", kernel_name.c_str());
+    //printf("kernel_name:%s\n", kernel_name.c_str());
     auto kernel = Kernel(program_, kernel_name);
 
     // Sets the kernel arguments
