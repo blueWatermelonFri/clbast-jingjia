@@ -19,8 +19,8 @@ namespace
         {
             RuntimeContract rtc;
 
-            if (off_a || off_b || off_c)
-                return nullptr;
+            //if (off_a || off_b || off_c)
+            //    return nullptr;
 
             rtc.EnsureExpect(layout, Layout::kColMajor);
             rtc.EnsureAny(a_transpose, Transpose::kYes, Transpose::kConjugate);

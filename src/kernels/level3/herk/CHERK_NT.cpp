@@ -17,7 +17,7 @@ class CGEMMKernelNT_HERK final : public ICGEMMKernel_HERK {
       const size_t off_a, const size_t off_b, const size_t off_c) override {
     RuntimeContract rtc;
 
-    if (off_a || off_b || off_c) return nullptr;
+    //if (off_a || off_b || off_c) return nullptr;
 
     rtc.EnsureExpect(layout, Layout::kColMajor);
     rtc.EnsureAny(a_transpose, Transpose::kNo);

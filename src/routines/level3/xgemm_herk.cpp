@@ -202,6 +202,9 @@ void XgemmHerk<float2>::DoGemmHerk(
   TestMatrixA(a_one, a_two, a_buffer, a_offset, a_ld);
   TestMatrixB(b_one, b_two, b_buffer, b_offset, b_ld);
   TestMatrixC(c_one, c_two, c_buffer, c_offset, c_ld);
+  if(alpha == float2{0, 0} && beta ==float2{1, 0}){
+    return;
+  }
   // convert row major to col major
   if (layout == Layout::kRowMajor) {
     auto rj_m = m;
@@ -271,6 +274,9 @@ void XgemmHerk<float2>::DoGemmHerk(
       kernel.SetArgument(args++, beta_phase);
       kernel.SetArgument(args++, compute_phase);
 
+      kernel.SetArgument(args++, (int)rj_a_offset);
+      kernel.SetArgument(args++, (int)rj_b_offset);
+      kernel.SetArgument(args++, (int)rj_c_offset);
       kernel.SetArgument(args++, kertype.GetAConjSign(rj_a_transpose));
       kernel.SetArgument(args++, kertype.GetBConjSign(rj_b_transpose));
 
@@ -367,6 +373,10 @@ void XgemmHerk<float2>::DoGemmHerk(
       kernel.SetArgument(args++, alpha_phase);
       kernel.SetArgument(args++, beta_phase);
       kernel.SetArgument(args++, compute_phase);
+
+      kernel.SetArgument(args++, (int)a_offset);
+      kernel.SetArgument(args++, (int)b_offset);
+      kernel.SetArgument(args++, (int)c_offset);
 
       kernel.SetArgument(args++, kertype.GetAConjSign(a_transpose));
       kernel.SetArgument(args++, kertype.GetBConjSign(b_transpose));

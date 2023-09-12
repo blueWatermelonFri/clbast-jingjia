@@ -282,6 +282,10 @@ namespace clblast
         kernel.SetArgument(args++, beta_phase);
         kernel.SetArgument(args++, compute_phase);
 
+        kernel.SetArgument(args++, (int)rj_a_offset);
+        kernel.SetArgument(args++, (int)rj_b_offset);
+        kernel.SetArgument(args++, (int)rj_c_offset);
+
         kernel.SetArgument(args++, kertype.GetAConjSign(rj_a_transpose));
         kernel.SetArgument(args++, kertype.GetBConjSign(rj_b_transpose));
 
@@ -394,6 +398,10 @@ namespace clblast
         kernel.SetArgument(args++, alpha_phase);
         kernel.SetArgument(args++, beta_phase);
         kernel.SetArgument(args++, compute_phase);
+
+        kernel.SetArgument(args++, (int)a_offset);
+        kernel.SetArgument(args++, (int)b_offset);
+        kernel.SetArgument(args++, (int)c_offset);
 
         kernel.SetArgument(args++, kertype.GetAConjSign(a_transpose));
         kernel.SetArgument(args++, kertype.GetBConjSign(b_transpose));
