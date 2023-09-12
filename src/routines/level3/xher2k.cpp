@@ -83,7 +83,7 @@ void Xher2k<T,U>::DoHer2k(const Layout layout, const Triangle triangle, const Tr
               c_buffer,  c_offset, c_ld,
               temp_buffer_cpp, temp_buffer_provided, first_herk_event.pointer());
 
-       first_herk_event.WaitForCompletion();
+       if(alpha!=T{0.0, 0.0} || beta !=T{1.0, 0.0}) first_herk_event.WaitForCompletion();
        // Swaps the arguments for matrices A and B, and sets 'beta' to 1
        auto conjugate_alpha = T{alpha.real(), -alpha.imag()};
        auto complex_one = T{static_cast<U>(1.0), static_cast<U>(0.0)};

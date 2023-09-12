@@ -66,7 +66,7 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Lower(
 	///////////////////////////////////
 	const int m, const int n, const int k,
 	////////////////////////////////////////
-	__global const float2 *mat_a, __global const float2 *mat_b, __global float2 *mat_c,
+	__global const float2 *mat_a0, __global const float2 *mat_b0, __global float2 *mat_c0,
 	////////////////////////////////////////
 	const int lda, const int ldb, const int ldc,
 	///////////////////////////////////////////////
@@ -77,8 +77,12 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Lower(
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
 	////////////////////////////////////
+	const int a_offset, const int b_offset, const int c_offset,
 	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
 {
+	const float2 *mat_a = mat_a0 + a_offset;
+	const float2 *mat_b = mat_b0 + b_offset;
+	const float2 *mat_c = mat_c0 + c_offset;
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy 
 #define ConjAdjustB ConjAdjust.zwzw
@@ -462,7 +466,7 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Upper(
 	///////////////////////////////////
 	const int m, const int n, const int k,
 	////////////////////////////////////////
-	__global const float2 *mat_a, __global const float2 *mat_b, __global float2 *mat_c,
+	__global const float2 *mat_a0, __global const float2 *mat_b0, __global float2 *mat_c0,
 	////////////////////////////////////////
 	const int lda, const int ldb, const int ldc,
 	///////////////////////////////////////////////
@@ -473,8 +477,12 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Upper(
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
 	////////////////////////////////////
+	const int a_offset, const int b_offset, const int c_offset,
 	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
 {
+	const float2 *mat_a = mat_a0 + a_offset;
+	const float2 *mat_b = mat_b0 + b_offset;
+	const float2 *mat_c = mat_c0 + c_offset;
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy 
 #define ConjAdjustB ConjAdjust.zwzw

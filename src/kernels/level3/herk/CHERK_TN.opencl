@@ -408,6 +408,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
 	const float beta_re, const float beta_im,
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	const int a_offset, const int b_offset, const int c_offset,
 	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base){
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy 
@@ -442,7 +443,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
             apd0[0] = (float4)(0.0f,0.0f,0.0f,0.0f);
             apd0[1] = (float4)(0.0f,0.0f,0.0f,0.0f);
 
-            const int a_tmp_index = (ki + thread_y) + (block_index_yl * C_BLOCK_SIZE + thread_x) * a_ld;
+            const int a_tmp_index = (ki + thread_y) + (block_index_yl * C_BLOCK_SIZE + thread_x) * a_ld + a_offset;
 			if((ki + thread_y) < kSizeK){
 				const int4 x_index = (int4)block_index_yl * C_BLOCK_SIZE + thread_x;
 				int4 delta   = (int4)(0,16,32,48);
@@ -462,7 +463,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
 
 			apd0[0] = (float4)(0.0f,0.0f,0.0f,0.0f);
             apd0[1] = (float4)(0.0f,0.0f,0.0f,0.0f);
-            const int b_tmp_index = (ki + thread_y) + (block_index_xl * C_BLOCK_SIZE + thread_x) * b_ld;
+            const int b_tmp_index = (ki + thread_y) + (block_index_xl * C_BLOCK_SIZE + thread_x) * b_ld + b_offset;
 			if((ki + thread_y) < kSizeK){
 				const int4 x_index = (int4)block_index_xl * C_BLOCK_SIZE + thread_x;
 				int4 delta   = (int4)(0,16,32,48);
@@ -512,7 +513,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
 			barrier(CLK_LOCAL_MEM_FENCE);
         }
         barrier(CLK_LOCAL_MEM_FENCE);
-        int g_index = (block_index_xl * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yl * C_BLOCK_SIZE;
+        int g_index = (block_index_xl * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yl * C_BLOCK_SIZE + c_offset;
         
         float2* g_cgm_ptr = (float2*)cgm;
         int4 tmp_index = (int4)(g_index, g_index + 16, g_index + 32, g_index + 48);
@@ -688,6 +689,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
 	const float beta_re, const float beta_im,
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
+	const int a_offset, const int b_offset, const int c_offset,
 	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base){
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy 
@@ -721,7 +723,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
             apd0[0] = (float4)(0.0f,0.0f,0.0f,0.0f);
             apd0[1] = (float4)(0.0f,0.0f,0.0f,0.0f);
 
-            const int a_tmp_index = (ki + thread_y) + (block_index_yu * C_BLOCK_SIZE + thread_x) * a_ld;
+            const int a_tmp_index = (ki + thread_y) + (block_index_yu * C_BLOCK_SIZE + thread_x) * a_ld + a_offset;
 			if((ki + thread_y) < kSizeK){
 				const int4 x_index = (int4)block_index_yu * C_BLOCK_SIZE + thread_x;
 				int4 delta   = (int4)(0,16,32,48);
@@ -738,7 +740,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
 			alm[(thread_y) * 32 + thread_x] = apd0[0];
 			alm[(thread_y) * 32 + thread_x + 16] = apd0[1];
 
-            const int b_tmp_index = (ki + thread_y) + (block_index_xu * C_BLOCK_SIZE + thread_x) * b_ld ;
+            const int b_tmp_index = (ki + thread_y) + (block_index_xu * C_BLOCK_SIZE + thread_x) * b_ld + b_offset;
 			if((ki + thread_y) < kSizeK){
 				const int4 x_index = (int4)block_index_yu * C_BLOCK_SIZE + thread_x;
 				int4 delta   = (int4)(0,16,32,48);
@@ -788,7 +790,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
 			barrier(CLK_LOCAL_MEM_FENCE);
         }
         barrier(CLK_LOCAL_MEM_FENCE);
-        int g_index = (block_index_xu * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yu * C_BLOCK_SIZE;
+        int g_index = (block_index_xu * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yu * C_BLOCK_SIZE + c_offset;
         
         float2* g_cgm_ptr = (float2*)cgm;
         int4 tmp_index = (int4)(g_index, g_index + 16, g_index + 32, g_index + 48);
