@@ -86,7 +86,7 @@ void XaxpyBatched<T>::DoAxpyBatched(const size_t n, const std::vector<T> &alphas
   RunKernel(kernel, queue_, device_, global, local, event_);
 }
 
-// For Half type
+// The Half routine
 template <>
 void XaxpyBatched<half>::DoAxpyBatched(const size_t n, const std::vector<half> &alphas,
                                     const Buffer<half> &x_buffer, const std::vector<size_t> &x_offsets, const size_t x_inc,
