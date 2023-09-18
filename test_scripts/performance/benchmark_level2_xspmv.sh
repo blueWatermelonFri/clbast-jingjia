@@ -30,3 +30,19 @@ echo "Running layout:col-major triangle:upper"
 echo "Running layout:row-major triangle:lower"
 "$BUILD/$EXE"_xspmv -n $BEGIN -layout 102 -triangle 122 -step $STEP -num_steps 20 $FLAGS
 echo "--------------------------------------------------------------------------------------------------------------------------"
+
+FLAGS=" -cblas 0 -clblas 0 -warm_up -q -no_abbrv -precision 16"
+
+echo "Running with flags: \"$FLAGS\""
+
+# Start benchmarking
+echo "----------------------------------------------Benchmarking XSPMV----------------------------------------------------------"
+echo "Running layout:row-major triangle:upper"
+"$BUILD/$EXE"_xspmv -n $BEGIN -layout 101 -triangle 121 -step $STEP -num_steps 20 $FLAGS
+echo "Running layout:row-major triangle:lower"
+"$BUILD/$EXE"_xspmv -n $BEGIN -layout 101 -triangle 122 -step $STEP -num_steps 20 $FLAGS
+echo "Running layout:col-major triangle:upper"
+"$BUILD/$EXE"_xspmv -n $BEGIN -layout 102 -triangle 121 -step $STEP -num_steps 20 $FLAGS
+echo "Running layout:row-major triangle:lower"
+"$BUILD/$EXE"_xspmv -n $BEGIN -layout 102 -triangle 122 -step $STEP -num_steps 20 $FLAGS
+echo "--------------------------------------------------------------------------------------------------------------------------"
