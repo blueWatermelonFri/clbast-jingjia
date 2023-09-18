@@ -10,8 +10,7 @@ __kernel void XspmvL(const int n, const __global real* restrict agm,
                      const __global real* restrict xgm, const int x_offset,
                      const int x_inc, __global real* restrict dgm,
                      const int parameter) {
-  #define Asp16(i_, j_) (sA[(i_)][(j_)])
-  #define Asp32(i_, j_) (sA[0][(i_) + SHIFT_P * (j_)])
+
 
   // 64x4 thread block
   const int wgs_x = get_local_size(0);
@@ -37,7 +36,13 @@ __kernel void XspmvL(const int n, const __global real* restrict agm,
   __local real sA[QUARTER_WGSX_P][X_WGS_P*5]; //float: 4K; half: 2k; complex: 8K;
   #elif defined(ROUTINE_HPMV)
   __local real sA[QUARTER_WGSX_P][X_WGS_P*3]; //float: 4K; half: 2k; complex: 8K;
+  #else
+  __local real sA[QUARTER_WGSX_P][X_WGS_P];
   #endif
+
+  #define Asp16(i_, j_) (sA[(i_)][(j_)])
+  #define Asp32(i_, j_) (sA[0][(i_) + SHIFT_P * (j_)])
+
   __local real sx_blk[X_WGS_P];
   __local real sx_jj[X_WGS_P];
 
@@ -392,6 +397,7 @@ __kernel void XspmvL(const int n, const __global real* restrict agm,
     Add(total, total, Asp16(3, lid_x));
     dgm[group_id * X_WGS_P + lid_x] = total;
   }
+
 }
 
 __kernel void XspmvSumL(const int n, const real_arg arg_alpha, const int a_ld,
@@ -426,8 +432,7 @@ __kernel void XspmvU(const int n, const __global real* restrict agm,
                      const __global real* restrict xgm, const int x_offset,
                      const int x_inc, __global real* restrict dgm,
                      const int parameter) {
-#define Asp16(i_, j_) (sA[(i_)][(j_)])
-#define Asp32(i_, j_) (sA[0][(i_) + SHIFT_P * (j_)])
+
 
   // 64x4 thread block
   const int wgs_x = get_local_size(0);
@@ -453,7 +458,13 @@ __kernel void XspmvU(const int n, const __global real* restrict agm,
   __local real sA[QUARTER_WGSX_P][X_WGS_P*5]; //float: 4K; half: 2k; complex: 8K;
   #elif defined(ROUTINE_HPMV)
   __local real sA[QUARTER_WGSX_P][X_WGS_P*3]; //float: 4K; half: 2k; complex: 8K;
+  #else
+  __local real sA[QUARTER_WGSX_P][X_WGS_P];
   #endif
+
+  #define Asp16(i_, j_) (sA[(i_)][(j_)])
+  #define Asp32(i_, j_) (sA[0][(i_) + SHIFT_P * (j_)])
+
   __local real sx_blk[X_WGS_P];
   __local real sx_jj [X_WGS_P];
 
