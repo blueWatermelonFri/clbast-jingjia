@@ -43,6 +43,6 @@ echo "Running layout:row-major triangle:lower"
 "$BUILD/$EXE"_xspmv -n $BEGIN -layout 101 -triangle 122 -step $STEP -num_steps 20 $FLAGS
 echo "Running layout:col-major triangle:upper"
 "$BUILD/$EXE"_xspmv -n $BEGIN -layout 102 -triangle 121 -step $STEP -num_steps 20 $FLAGS
-echo "Running layout:row-major triangle:lower"
+echo "Running layout:col-major triangle:lower"
 "$BUILD/$EXE"_xspmv -n $BEGIN -layout 102 -triangle 122 -step $STEP -num_steps 20 $FLAGS
 echo "--------------------------------------------------------------------------------------------------------------------------"

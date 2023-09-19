@@ -53,7 +53,7 @@ void Xspmv<T>::DoSpmv(const Layout layout, const Triangle triangle,
   // column-major).
   const auto a_altlayout = (layout == Layout::kRowMajor);
 
-  if (n < 1792) {//1792
+  if (std::is_same<T, half>::value) {//1792
     const auto a_rotated = false ^ a_altlayout;
     size_t WGSX = 0, WGSY = 0;
     std::string kernel_name;
@@ -61,16 +61,12 @@ void Xspmv<T>::DoSpmv(const Layout layout, const Triangle triangle,
 
     if (a_rotated == 0) {
       kernel_name = "XgemvCol";
-      if (n <= 256) { 
-        WGSX = 4; WGSY = 64;
-      } else { 
-        WGSX = 32; WGSY = 4;
-      }
+      WGSX = 16; WGSY = 32;
       global = std::vector<size_t>{CeilDiv(n, WGSX) * WGSX, WGSY};
       local = std::vector<size_t>{WGSX, WGSY};
     } else if (a_rotated == 1) {
       kernel_name = "XgemvRow";
-      WGSX = 16; WGSY = 16;
+      WGSX = 16; WGSY = 32;
       global = std::vector<size_t>{WGSX, CeilDiv(n, WGSY) * WGSY};
       local = std::vector<size_t>{WGSX, WGSY};
     }
