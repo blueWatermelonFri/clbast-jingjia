@@ -13,7 +13,6 @@ EXE="clblast_client"
 echo "----------------------------------------------Benchmarking XHBMV----------------------------------------------------------"
 
 cd $BUILD
-make "./$EXE"_xhbmv -j4
 
 # Only support complex 
 for PRECISION in 3232

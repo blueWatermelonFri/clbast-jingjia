@@ -13,7 +13,6 @@ EXE="clblast_client"
 echo "----------------------------------------------Benchmarking XSBMV----------------------------------------------------------"
 
 cd $BUILD
-make "./$EXE"_xsbmv -j4
 
 # Only support half and float
 for PRECISION in 16 32
