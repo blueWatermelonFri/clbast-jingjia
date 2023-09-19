@@ -1,2 +1,2 @@
 #!/bin/sh
-./../../build/clblast_client_xsymm
+./../../build/clblast_test_xsymm
