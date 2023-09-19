@@ -13,7 +13,6 @@ EXE="clblast_client"
 echo "----------------------------------------------Benchmarking XTPMV----------------------------------------------------------"
 
 cd $BUILD
-make "./$EXE"_xtpmv -j4
 
 # Maxmium DIMENSION for half and float is 8192
 for PRECISION in 16 32

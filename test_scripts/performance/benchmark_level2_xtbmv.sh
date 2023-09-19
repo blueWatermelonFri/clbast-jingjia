@@ -13,7 +13,6 @@ EXE="clblast_client"
 echo "----------------------------------------------Benchmarking XTBMV----------------------------------------------------------"
 
 cd $BUILD
-make "./$EXE"_xtbmv -j4
 
 # Maxmium DIMENSION for half and float is 8192
 for PRECISION in 16 32

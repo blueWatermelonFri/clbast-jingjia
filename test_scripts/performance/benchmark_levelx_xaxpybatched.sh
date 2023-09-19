@@ -12,7 +12,6 @@ DIMENSION_BEGIN=16384
 DIMENSION_END=163840
 echo "----------------------------------------------Testing XAXPYBATCHED----------------------------------------------------------"
 cd $BUILD
-make "./$EXE"_xaxpybatched -j4
  
 for PRECISION in 16 32 3232
 do
