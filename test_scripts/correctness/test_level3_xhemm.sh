@@ -1,2 +1,2 @@
 #!/bin/sh
-./../../build/clblast_client_xhemm
+./../../build/clblast_test_xhemm
