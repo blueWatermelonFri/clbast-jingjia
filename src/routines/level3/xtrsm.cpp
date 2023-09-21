@@ -875,8 +875,8 @@ namespace clblast
                                               ICTRSMKernel::GetKernel<Triangle::kLower, Side::kRight, Transpose::kYes>().GetCLSource(), //
                                               ICTRSMKernel::GetKernel<Triangle::kUpper, Side::kRight, Transpose::kYes>().GetCLSource(), //
                                                                                                                                         //
-                                          });
-    if (xtrsm_instance.DoTrsm(layout, side, triangle, a_transpose, diagonal,
+                                          });             
+    if (xtrsm_instance.DoTrsm(Layout::kColMajor, side, triangle, a_transpose, diagonal,
                               m, n, alpha,
                               a_buffer, a_offset, a_ld,
                               b_buffer, b_offset, b_ld))
@@ -941,7 +941,7 @@ namespace clblast
     }
 
     static XtrsmJm<T> xtrsm_instance("", queue_, Routine::event_, "", {}, PrecisionValue<T>(), {}, {});
-    if (xtrsm_instance.DoTrsm(layout, side, triangle, a_transpose, diagonal,
+    if (xtrsm_instance.DoTrsm(Layout::kColMajor, side, triangle, a_transpose, diagonal,
                               m, n, alpha,
                               a_buffer, a_offset, a_ld,
                               b_buffer, b_offset, b_ld))
