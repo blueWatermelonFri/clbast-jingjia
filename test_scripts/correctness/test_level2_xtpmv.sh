@@ -12,7 +12,6 @@ EXE="clblast_test"
 echo "----------------------------------------------Testing XTPMV----------------------------------------------------------"
 
 cd $BUILD
-make  "./$EXE"_xtpmv -j4
 
 "./$EXE"_xtpmv | tee -a $OUTPUT_FILE
 

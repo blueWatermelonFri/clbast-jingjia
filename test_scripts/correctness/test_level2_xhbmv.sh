@@ -12,7 +12,6 @@ EXE="clblast_test"
 echo "----------------------------------------------Testing XHBMV----------------------------------------------------------"
 
 cd $BUILD
-make  "./$EXE"_xhbmv -j4
 
 "./$EXE"_xhbmv | tee -a $OUTPUT_FILE
 
