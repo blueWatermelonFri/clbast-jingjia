@@ -12,7 +12,7 @@ echo "${output}"
 for k in 1 5 10; do
     outputname=${k}${output}
     echo $outputname
-    for i in {0..16}; do
+    for i in {0..11}; do
         echo "transA: ${StransA[i]} transB: ${StransB[i]} precision: ${Sprecision[i]}"
         for n in 256 512 768 1024 1280 1536 1792 2048; do
             echo "Runing m: $n,  n: $n,  k: $n"
