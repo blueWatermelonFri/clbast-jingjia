@@ -19,7 +19,7 @@ for PRECISION in 3232
 do
     for LAYOUT in 101  102
     do
-        for DIMENSION in 16 32 64 128 256 512 1024 2048 4096 8192
+        for DIMENSION in 64 128 256 512 1024 2048 4096
         do
             for KL in $((DIMENSION/4)) $((DIMENSION/2)) $((DIMENSION/4*3))
             do
