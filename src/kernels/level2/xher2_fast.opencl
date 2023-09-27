@@ -421,7 +421,7 @@ INLINE_FUNC void MatrixUpdate2R(const int id1, const int id2, const int max1,
   }
 }
 
-__kernel void Xher2(const int n, const real_arg arg_alpha,
+__kernel void Xher2_fast(const int n, const real_arg arg_alpha,
                     const __global real* restrict xgm, const int x_offset,
                     const int x_inc, const __global real* restrict ygm,
                     const int y_offset, const int y_inc,
@@ -429,10 +429,10 @@ __kernel void Xher2(const int n, const real_arg arg_alpha,
                     const int a_ld, const int is_upper, const int is_rowmajor,
                     const int WPTX, const int WPTY) {
   const real alpha = GetRealArg(arg_alpha);
-  if(IsZero(alpha))
-  {
-    return;       // fix bug while alpha=0.00+0.00i
-  }
+  // if(IsZero(alpha))
+  // {
+  //   return;       // fix bug while alpha=0.00+0.00i
+  // }
 
   real alpha1 = alpha;
   real alpha2 = alpha;

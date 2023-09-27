@@ -597,7 +597,7 @@ INLINE_FUNC void MatrixUpdateR(const int id1, const int id2, const int max1,
 
 // Regular version of the rank-1 matrix update kernel (GER, GERU, GERC)
 // __kernel __attribute__((reqd_work_group_size(WGS1, WGS2, 1)))
-__kernel void Xher(const int n, const real_arg arg_alpha,
+__kernel void Xher_fast(const int n, const real_arg arg_alpha,
                    const __global real *restrict xgm, const int x_offset,
                    const int x_inc, __global real *restrict agm,
                    const int a_offset, const int a_ld, const int is_upper,

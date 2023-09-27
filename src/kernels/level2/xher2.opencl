@@ -26,6 +26,10 @@ void Xher2(const int n,
            __global real* restrict agm, const int a_offset, const int a_ld,
            const int is_upper, const int is_rowmajor) {
   const real alpha = GetRealArg(arg_alpha);
+  // if(IsZero(alpha))
+  // {
+  //   return;       // fix bug while alpha=0.00+0.00i
+  // }
 
   // Register storage for X and Y
   #pragma promote_to_registers

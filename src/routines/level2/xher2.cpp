@@ -16,6 +16,7 @@
 #include "routines/level2/xher2.hpp"
 
 #include <string>
+#include <typeinfo>  
 
 namespace clblast
 {
@@ -28,6 +29,7 @@ namespace clblast
                 {
 #include "../../kernels/level2/level2.opencl"
 #include "../../kernels/level2/xher2_fast.opencl"
+#include "../../kernels/level2/xher2.opencl"
                 })
   {
   }
@@ -68,78 +70,114 @@ namespace clblast
     TestVectorX(n, x_buffer, x_offset, x_inc);
     TestVectorY(n, y_buffer, y_offset, y_inc);
 
-    // Retrieves the kernel from the compiled binary
-    auto kernel = Kernel(program_, "Xher2");
+    double2 judge=std::complex<double>(alpha);
 
-    const size_t WPTX = 1;
-    size_t VEC_SIZE = 1, WGSX = 64, WGSY = 2, WPTY = 64;
-    if (sizeof(T) == 2)
+    if(abs(judge.real()-0.0)<pow(10,-6) && abs(judge.imag()-0.0)<pow(10,-6))
     {
-      // ok
-      VEC_SIZE = 4;
-      if (n <= 512)
+      return;
+    }
+
+    // Retrieves the kernel from the compiled binary
+    if (n<=1536 || sizeof(T) == 8)
+    {
+      auto kernel = Kernel(program_, "Xher2");
+
+      // Sets the kernel arguments
+      kernel.SetArgument(0, static_cast<int>(n));
+      kernel.SetArgument(1, GetRealArg(alpha));
+      kernel.SetArgument(2, x_buffer());
+      kernel.SetArgument(3, static_cast<int>(x_offset));
+      kernel.SetArgument(4, static_cast<int>(x_inc));
+      kernel.SetArgument(5, y_buffer());
+      kernel.SetArgument(6, static_cast<int>(y_offset));
+      kernel.SetArgument(7, static_cast<int>(y_inc));
+      kernel.SetArgument(8, a_buffer());
+      kernel.SetArgument(9, static_cast<int>(a_offset));
+      kernel.SetArgument(10, static_cast<int>(a_ld));
+      kernel.SetArgument(11, static_cast<int>(is_upper));
+      kernel.SetArgument(12, static_cast<int>(is_rowmajor));
+
+      // Launches the kernel
+      auto global_one = Ceil(CeilDiv(n, db_["WPT"]), db_["WGS1"]);
+      auto global_two = Ceil(CeilDiv(n, db_["WPT"]), db_["WGS2"]);
+      auto global = std::vector<size_t>{global_one, global_two};
+      auto local = std::vector<size_t>{db_["WGS1"], db_["WGS2"]};
+      RunKernel(kernel, queue_, device_, global, local, event_);
+    }
+    else
+    {
+      auto kernel = Kernel(program_, "Xher2_fast");
+
+      const size_t WPTX = 1;
+      size_t VEC_SIZE = 1, WGSX = 64, WGSY = 2, WPTY = 64;
+      if (sizeof(T) == 2)
       {
-        WGSX = 32;
-        WGSY = 4;
+        // ok
+        VEC_SIZE = 4;
+        if (n <= 512)
+        {
+          WGSX = 32;
+          WGSY = 4;
+          WPTY = 1;
+        }
+        else if (n <= 1024)
+        {
+          WGSX = 64;
+          WGSY = 2;
+          WPTY = 5;
+        }
+        else if (n <= 2048)
+        {
+          WGSX = 64;
+          WGSY = 4;
+          WPTY = 16;
+        }
+        else
+        {
+          WGSX = 64;
+          WGSY = 4;
+          WPTY = 16;
+        }
+      }
+      else if (sizeof(T) == 4)
+      {
+        VEC_SIZE = 4;
+        WGSX = 64;
+        WGSY = 8;
+        WPTY = 16;
+      }
+      else if (sizeof(T) == 8)
+      {
+        VEC_SIZE = 1;
+        WGSX = 256;
+        WGSY = 1;
         WPTY = 1;
       }
-      else if (n <= 1024)
-      {
-        WGSX = 64;
-        WGSY = 2;
-        WPTY = 5;
-      }
-      else if (n <= 2048)
-      {
-        WGSX = 64;
-        WGSY = 4;
-        WPTY = 16;
-      }
-      else
-      {
-        WGSX = 64;
-        WGSY = 4;
-        WPTY = 16;
-      }
-    }
-    else if (sizeof(T) == 4)
-    {
-      VEC_SIZE = 4;
-      WGSX = 64;
-      WGSY = 8;
-      WPTY = 16;
-    }
-    else if (sizeof(T) == 8)
-    {
-      VEC_SIZE = 1;
-      WGSX = 256;
-      WGSY = 1;
-      WPTY = 1;
-    }
 
-    // Sets the kernel arguments
-    kernel.SetArgument(0, static_cast<int>(n));
-    kernel.SetArgument(1, GetRealArg(alpha));
-    kernel.SetArgument(2, x_buffer());
-    kernel.SetArgument(3, static_cast<int>(x_offset));
-    kernel.SetArgument(4, static_cast<int>(x_inc));
-    kernel.SetArgument(5, y_buffer());
-    kernel.SetArgument(6, static_cast<int>(y_offset));
-    kernel.SetArgument(7, static_cast<int>(y_inc));
-    kernel.SetArgument(8, a_buffer());
-    kernel.SetArgument(9, static_cast<int>(a_offset));
-    kernel.SetArgument(10, static_cast<int>(a_ld));
-    kernel.SetArgument(11, static_cast<int>(is_upper));
-    kernel.SetArgument(12, static_cast<int>(is_rowmajor));
-    kernel.SetArgument(13, static_cast<int>(WPTX));
-    kernel.SetArgument(14, static_cast<int>(WPTY));
+      // Sets the kernel arguments
+      kernel.SetArgument(0, static_cast<int>(n));
+      kernel.SetArgument(1, GetRealArg(alpha));
+      kernel.SetArgument(2, x_buffer());
+      kernel.SetArgument(3, static_cast<int>(x_offset));
+      kernel.SetArgument(4, static_cast<int>(x_inc));
+      kernel.SetArgument(5, y_buffer());
+      kernel.SetArgument(6, static_cast<int>(y_offset));
+      kernel.SetArgument(7, static_cast<int>(y_inc));
+      kernel.SetArgument(8, a_buffer());
+      kernel.SetArgument(9, static_cast<int>(a_offset));
+      kernel.SetArgument(10, static_cast<int>(a_ld));
+      kernel.SetArgument(11, static_cast<int>(is_upper));
+      kernel.SetArgument(12, static_cast<int>(is_rowmajor));
+      kernel.SetArgument(13, static_cast<int>(WPTX));
+      kernel.SetArgument(14, static_cast<int>(WPTY));
 
-    // Launches the kernel
-    auto global_one = Ceil(CeilDiv(CeilDiv(n, VEC_SIZE), WPTX), WGSX);
-    auto global_two = Ceil(CeilDiv(CeilDiv(n, VEC_SIZE), WPTY), WGSY);
-    auto global = std::vector<size_t>{global_one, global_two};
-    auto local = std::vector<size_t>{WGSX, WGSY};
-    RunKernel(kernel, queue_, device_, global, local, event_);
+      // Launches the kernel
+      auto global_one = Ceil(CeilDiv(CeilDiv(n, VEC_SIZE), WPTX), WGSX);
+      auto global_two = Ceil(CeilDiv(CeilDiv(n, VEC_SIZE), WPTY), WGSY);
+      auto global = std::vector<size_t>{global_one, global_two};
+      auto local = std::vector<size_t>{WGSX, WGSY};
+      RunKernel(kernel, queue_, device_, global, local, event_);
+    }
   }
 
   // =================================================================================================
