@@ -321,21 +321,23 @@ void XgemmHerk<float2>::DoGemmHerk(
       for (int block_start_id = 0; block_start_id < real_total_block;
            block_start_id += global_real_dim) {
         kernel.SetArgument(args, block_start_id);
-        auto evt = (block_start_id + global_real_dim) >= real_total_block
-                       ? final_event
-                       : event_;
+        // auto evt = (block_start_id + global_real_dim) >= real_total_block
+        //                ? final_event
+        //                : event_;
         if (real_total_block - block_start_id >= global_real_dim) {
           RunKernel(
               kernel, queue_, device_,
               std::vector<size_t>{global_real_dim * block_dim[0], block_dim[1]},
-              std::vector<size_t>{block_dim[0], block_dim[1]}, evt);
+              std::vector<size_t>{block_dim[0], block_dim[1]}, final_event);
+              
         } else {
           RunKernel(kernel, queue_, device_,
                     std::vector<size_t>{
                         (real_total_block - block_start_id) * block_dim[0],
                         block_dim[1]},
-                    std::vector<size_t>{block_dim[0], block_dim[1]}, evt);
+                    std::vector<size_t>{block_dim[0], block_dim[1]}, final_event);
         }
+
       }
       return;
     }
@@ -422,20 +424,20 @@ void XgemmHerk<float2>::DoGemmHerk(
       for (int block_start_id = 0; block_start_id < real_total_block;
            block_start_id += global_real_dim) {
         kernel.SetArgument(args, block_start_id);
-        auto evt = (block_start_id + global_real_dim) >= real_total_block
-                       ? final_event
-                       : event_;
+        // auto evt = (block_start_id + global_real_dim) >= real_total_block
+        //                ? final_event
+        //                : event_;
         if (real_total_block - block_start_id >= global_real_dim) {
           RunKernel(
               kernel, queue_, device_,
               std::vector<size_t>{global_real_dim * block_dim[0], block_dim[1]},
-              std::vector<size_t>{block_dim[0], block_dim[1]}, evt);
+              std::vector<size_t>{block_dim[0], block_dim[1]}, final_event);
         } else {
           RunKernel(kernel, queue_, device_,
                     std::vector<size_t>{
                         (real_total_block - block_start_id) * block_dim[0],
                         block_dim[1]},
-                    std::vector<size_t>{block_dim[0], block_dim[1]}, evt);
+                    std::vector<size_t>{block_dim[0], block_dim[1]}, final_event);
         }
       }
       return;
