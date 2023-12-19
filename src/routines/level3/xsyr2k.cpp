@@ -81,9 +81,9 @@ void Xsyr2k<T>::DoSyr2k(const Layout layout, const Triangle triangle, const Tran
                      b_buffer,  b_offset, b_ld,
                      beta,
                      c_buffer,  c_offset, c_ld,
-                     temp_buffer_cpp, temp_buffer_provided, first_syrk_event.pointer());
+                     temp_buffer_cpp, temp_buffer_provided, event_);
 
-       first_syrk_event.WaitForCompletion();
+       //first_syrk_event.WaitForCompletion();
        // Swaps the arguments for matrices A and B, and sets 'beta' to 1
        auto one = ConstantOne<T>();
 
