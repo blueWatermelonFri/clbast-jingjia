@@ -51,12 +51,12 @@ static const char *CGEMMNTSource = R"(
 #define GDM (LPartWidthA * LVecExt * LMNPart)
 #define GDN (LPartWidthB * LVecExt * LMNPart)
 
-#define AiAiBiBi(c) (c##.yyww)
-#define ArArBrBr(c) (c##.xxzz)
-#define ArAiArAi(c) (c##.xyxy)
-#define BrBiBrBi(c) (c##.zwzw)
-#define AiArAiAr(c) (c##.yxyx)
-#define BiBrBiBr(c) (c##.wzwz)
+#define AiAiBiBi(c) ((c).yyww)
+#define ArArBrBr(c) ((c).xxzz)
+#define ArAiArAi(c) ((c).xyxy)
+#define BrBiBrBi(c) ((c).zwzw)
+#define AiArAiAr(c) ((c).yxyx)
+#define BiBrBiBr(c) ((c).wzwz)
 #define ArAiBrBi(c) (c)
 
 #define V4Offset(m) ((m) / 2)
@@ -81,9 +81,9 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Lower(
 	const int a_offset, const int b_offset, const int c_offset,
 	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
 {
-	const float2 *mat_a = mat_a0 + a_offset;
-	const float2 *mat_b = mat_b0 + b_offset;
-	const float2 *mat_c = mat_c0 + c_offset;
+	__global const float2 *mat_a = mat_a0 + a_offset;
+	__global const float2 *mat_b = mat_b0 + b_offset;
+	__global float2 *mat_c = mat_c0 + c_offset;
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy 
 #define ConjAdjustB ConjAdjust.zwzw
@@ -282,8 +282,8 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Lower(
 										 (16 * 2 + 0),			  // part 10
 										 (16 * 2 + 16 * 2 * ldc)  // part 11
 		);
-		const int4 submc_offset_l = glbmc_offset + (IdxGm + IdxGn * ldc) + (TIDLx * 2 + TIDLy * 2 * ldc);
-		const int4 submc_offset_r = submc_offset_l + (ldc);
+		const int4 submc_offset_l = glbmc_offset + (int4)(IdxGm + IdxGn * ldc) + (int4)(TIDLx * 2 + TIDLy * 2 * ldc);
+		const int4 submc_offset_r = submc_offset_l + (int4)(ldc);
 		// conditonal loading
 		const int4 row_mc = (int4)(IdxGm) + (int4)(TIDLx * 2) +
 							(int4)(0,		// c00
@@ -503,9 +503,9 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Upper(
 	const int a_offset, const int b_offset, const int c_offset,
 	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
 {
-	const float2 *mat_a = mat_a0 + a_offset;
-	const float2 *mat_b = mat_b0 + b_offset;
-	const float2 *mat_c = mat_c0 + c_offset;
+	__global const float2 *mat_a = mat_a0 + a_offset;
+	__global const float2 *mat_b = mat_b0 + b_offset;
+	__global float2 *mat_c = mat_c0 + c_offset;
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
 #define ConjAdjustA ConjAdjust.xyxy 
 #define ConjAdjustB ConjAdjust.zwzw
@@ -703,8 +703,8 @@ __kernel void KernelCGEMM_NOTPackedAlignedNOTOpt_Upper(
 										 (16 * 2 + 0),			  // part 10
 										 (16 * 2 + 16 * 2 * ldc)  // part 11
 		);
-		const int4 submc_offset_l = glbmc_offset + (IdxGm + IdxGn * ldc) + (TIDLx * 2 + TIDLy * 2 * ldc);
-		const int4 submc_offset_r = submc_offset_l + (ldc);
+		const int4 submc_offset_l = glbmc_offset + (int4)(IdxGm + IdxGn * ldc) + (int4)(TIDLx * 2 + TIDLy * 2 * ldc);
+		const int4 submc_offset_r = submc_offset_l + (int4)(ldc);
 		// conditonal loading
 		const int4 row_mc = (int4)(IdxGm) + (int4)(TIDLx * 2) +
 							(int4)(0,		// c00

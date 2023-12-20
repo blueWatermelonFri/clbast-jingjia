@@ -33,27 +33,7 @@ XgemmHerk<T>::XgemmHerk(Queue &queue, EventPointer event,
            "GemmRoutine"},
           PrecisionValue<T>(), {},
           {
-#include "../../kernels/level3/convert_hermitian.opencl"
-#include "../../kernels/level3/convert_symmetric.opencl"
-#include "../../kernels/level3/convert_triangular.opencl"
-#include "../../kernels/level3/copy_fast.opencl"
-#include "../../kernels/level3/copy_pad.opencl"
-#include "../../kernels/level3/level3.opencl"
-#include "../../kernels/level3/transpose_fast.opencl"
-#include "../../kernels/level3/transpose_pad.opencl"
-              ,  // separated in multiple parts to prevent C1091 in MSVC 2013
-#include "../../kernels/level3/xgemm_direct_part1.opencl"
-#include "../../kernels/level3/xgemm_direct_part2.opencl"
-#include "../../kernels/level3/xgemm_direct_part3.opencl"
-              ,  // separated in multiple parts to prevent C1091 in MSVC 2013
-#include "../../kernels/level3/xgemm_part1.opencl"
-#include "../../kernels/level3/xgemm_part2.opencl"
-              ,  // separated in multiple parts to prevent C1091 in MSVC 2013
-#include "../../kernels/level3/sgemm_common.opencl"
-#include "../../kernels/level3/xgemm_part3.opencl"
-#include "../../kernels/level3/xgemm_part4.opencl"
 
-              ,  //----------------------- CGEMM complex<float> kernel
               ICGEMMKernel_HERK::GetKernel<Transpose::kNo, Transpose::kYes>()
                   .GetCLSource(),
               ICGEMMKernel_HERK::GetKernel<Transpose::kYes, Transpose::kNo>()

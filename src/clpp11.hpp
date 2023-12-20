@@ -45,7 +45,7 @@
 #include <cstring>   // std::strlen
 #include <cstdio>    // fprintf, stderr
 #include <assert.h>
-
+#include "clblast.h"
 // OpenCL
 #define CL_TARGET_OPENCL_VERSION 110
 #define CL_USE_DEPRECATED_OPENCL_1_1_APIS // to disable deprecation warnings
@@ -756,8 +756,17 @@ class Buffer {
   // Copies the contents of this buffer into another device buffer
   void CopyToAsync(const Queue &queue, const size_t size, const Buffer<T> &destination,
                    EventPointer event = nullptr) const {
-    CheckError(clEnqueueCopyBuffer(queue(), *buffer_, destination(), 0, 0, size*sizeof(T), 0,
+     CheckError(clEnqueueCopyBuffer(queue(), *buffer_, destination(), 0, 0, size*sizeof(T), 0,
                                    nullptr, event));
+    //cl_command_queue _queue = queue();
+    //Copy<T>(size, *buffer_, 0, 1,destination(), 0, 1,&_queue, event);
+    // std::vector<T> host;
+    // host.resize(size);
+    // CheckError(clEnqueueReadBuffer(queue(), *buffer_, CL_FALSE, 0*sizeof(T), size*sizeof(T),
+    //                                host.data(), 0, nullptr, nullptr));
+    // //WriteAsync(queue, size, host);
+    // CheckError(clEnqueueWriteBuffer(queue(), destination(), CL_FALSE, 0*sizeof(T), size*sizeof(T),
+    //                                 host.data(), 0, nullptr, nullptr));
   }
   void CopyTo(const Queue &queue, const size_t size, const Buffer<T> &destination) const {
     CopyToAsync(queue, size, destination);

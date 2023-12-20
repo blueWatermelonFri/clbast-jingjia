@@ -27,30 +27,34 @@ static const char *CGEMMTNSource = R"(
 #define VEC_DIM_M 4
 #define VEC_DIM_K 2
 
-
 //---------------------------------lower---------------------------
 __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
-    const int kSizeM, const int kSizeN, const int kSizeK,
-	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
+	const int kSizeM, const int kSizeN, const int kSizeK,
+	__global const float2 *g_agm_ptr, __global const float2 *g_bgm_ptr, __global float2 *g_cgm_ptr,
 	const int a_ld, const int b_ld, const int c_ld,
 	const float alpha_re, const float alpha_im,
 	const float beta_re, const float beta_im,
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
-	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, int bid_base){
+	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, int bid_base)
+{
 
-    const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
+	const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
 	const int total_block_id = bid_base + (int)get_group_id(0);
 
 #define block_index_xlo idex_x[total_block_id]
 #define block_index_ylo idex_y[total_block_id]
-// #define thread_index_x group_th_index.w
-// #define thread_index_y group_th_index.z
-		const int lid = get_local_linear_id();
-		const int thread_x = lid / WARP_X;
-        const int thread_y = lid % WARP_Y;
-		
-        const float4 SignAdjust = (float4)(-1, 1, -1, 1);
+	// #define thread_index_x group_th_index.w
+	// #define thread_index_y group_th_index.z
+	__private const int mlid = get_local_id(0);
+	__private const int nlid = get_local_id(1);
+	const int local_size_x = get_local_size(0);
+	const int local_size_y = get_local_size(1);
+	const int lid = nlid * local_size_x + mlid;
+	const int thread_x = lid / WARP_X;
+	const int thread_y = lid % WARP_Y;
+
+	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
         __private realM cpd[M_DIM];
         for(int i = 0;i < M_DIM; ++i){
@@ -60,8 +64,8 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
         __local float4 alm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		__local float4 blm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		barrier(CLK_LOCAL_MEM_FENCE);
-        float2* g_agm_ptr = (float2*)agm;
-        float2* g_bgm_ptr = (float2*)bgm;
+	// float2* g_agm_ptr = (float2*)agm;
+	// float2* g_bgm_ptr = (float2*)bgm;
 		for(int ki = 0;ki < kSizeK; ki += K_DIM_SIZE)
 		{
             __private float4 apd0[2];
@@ -123,7 +127,7 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
         barrier(CLK_LOCAL_MEM_FENCE);
         int g_index = (block_index_xlo * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_ylo * C_BLOCK_SIZE;
         const int4 step_index   = (int4)(0,(16) * c_ld,(32) * c_ld,(48) * c_ld);
-        float2* g_cgm_ptr = (float2*)cgm;
+	// float2* g_cgm_ptr = (float2*)cgm;
         int4 tmp_index = (int4)(g_index, g_index + 16, g_index + 32, g_index + 48);
 		const float4 reg_factor = (float4)(alpha_re, alpha_im, beta_re, beta_im);
 		const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
@@ -212,27 +216,32 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_lower(
 
 //-----------------------------------------upper----------------------------------------------
 __kernel void KernelCGEMM_TN_PackedAlignedOpt_upper(
-    const int kSizeM, const int kSizeN, const int kSizeK,
-	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
+	const int kSizeM, const int kSizeN, const int kSizeK,
+	__global const float2 *g_agm_ptr, __global const float2 *g_bgm_ptr, __global float2 *g_cgm_ptr,
 	const int a_ld, const int b_ld, const int c_ld,
 	const float alpha_re, const float alpha_im,
 	const float beta_re, const float beta_im,
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
-	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base){
+	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
+{
 
-    const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
+	const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
 	const int total_block_id = bid_base + (int)get_group_id(0);
 
 #define block_index_xuo idex_x[total_block_id]
 #define block_index_yuo idex_y[total_block_id]
-// #define thread_index_x group_th_index.w
-// #define thread_index_y group_th_index.z
-		const int lid = get_local_linear_id();
-		const int thread_x = lid / WARP_X;
-        const int thread_y = lid % WARP_Y;
-		
-        const float4 SignAdjust = (float4)(-1, 1, -1, 1);
+	// #define thread_index_x group_th_index.w
+	// #define thread_index_y group_th_index.z
+	__private const int mlid = get_local_id(0);
+	__private const int nlid = get_local_id(1);
+	const int local_size_x = get_local_size(0);
+	const int local_size_y = get_local_size(1);
+	const int lid = nlid * local_size_x + mlid;
+	const int thread_x = lid / WARP_X;
+	const int thread_y = lid % WARP_Y;
+
+	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
         __private realM cpd[M_DIM];
         for(int i = 0;i < M_DIM; ++i){
@@ -242,8 +251,8 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_upper(
         __local float4 alm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		__local float4 blm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		barrier(CLK_LOCAL_MEM_FENCE);
-        float2* g_agm_ptr = (float2*)agm;
-        float2* g_bgm_ptr = (float2*)bgm;
+	// float2* g_agm_ptr = (float2*)agm;
+	// float2* g_bgm_ptr = (float2*)bgm;
 		for(int ki = 0;ki < kSizeK; ki += K_DIM_SIZE)
 		{
             __private float4 apd0[2];
@@ -305,7 +314,7 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_upper(
         barrier(CLK_LOCAL_MEM_FENCE);
         int g_index = (block_index_xuo * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yuo * C_BLOCK_SIZE;
         const int4 step_index   = (int4)(0,(16) * c_ld,(32) * c_ld,(48) * c_ld);
-        float2* g_cgm_ptr = (float2*)cgm;
+	// float2* g_cgm_ptr = (float2*)cgm;
         int4 tmp_index = (int4)(g_index, g_index + 16, g_index + 32, g_index + 48);
 		const float4 reg_factor = (float4)(alpha_re, alpha_im, beta_re, beta_im);
 		const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
@@ -401,31 +410,36 @@ __kernel void KernelCGEMM_TN_PackedAlignedOpt_upper(
 //目前, herk算子只使用非对齐版本的kernel,原因是对齐版本的kernel速度慢(实测)
 //-----=-------------------------lower new-----------------------------
 __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
-    const int kSizeM, const int kSizeN, const int kSizeK,
-	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
+	const int kSizeM, const int kSizeN, const int kSizeK,
+	__global const float2 *g_agm_ptr, __global const float2 *g_bgm_ptr, __global float2 *g_cgm_ptr,
 	const int a_ld, const int b_ld, const int c_ld,
 	const float alpha_re, const float alpha_im,
 	const float beta_re, const float beta_im,
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
 	const int a_offset, const int b_offset, const int c_offset,
-	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base){
+	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
+{
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
-#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustA ConjAdjust.xyxy
 #define ConjAdjustB ConjAdjust.zwzw
-       const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
+	const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
 	const int total_block_id = bid_base + (int)get_group_id(0);
 #define block_index_xl idex_x[total_block_id]
 #define block_index_yl idex_y[total_block_id]
-// #define block_index_xl group_th_index.y
-// #define block_index_yl group_th_index.x
-// #define thread_index_x group_th_index.w
-// #define thread_index_y group_th_index.z
-		const int lid = get_local_linear_id();
-		const int thread_x = lid / WARP_X;
-        const int thread_y = lid % WARP_Y;
-		
-        const float4 SignAdjust = (float4)(-1, 1, -1, 1);
+	// #define block_index_xl group_th_index.y
+	// #define block_index_yl group_th_index.x
+	// #define thread_index_x group_th_index.w
+	// #define thread_index_y group_th_index.z
+	__private const int mlid = get_local_id(0);
+	__private const int nlid = get_local_id(1);
+	const int local_size_x = get_local_size(0);
+	const int local_size_y = get_local_size(1);
+	const int lid = nlid * local_size_x + mlid;
+	const int thread_x = lid / WARP_X;
+	const int thread_y = lid % WARP_Y;
+
+	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
         __private realM cpd[M_DIM];
         for(int i = 0;i < M_DIM; ++i){
@@ -435,8 +449,8 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
         __local float4 alm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		__local float4 blm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		barrier(CLK_LOCAL_MEM_FENCE);
-        float2* g_agm_ptr = (float2*)agm;
-        float2* g_bgm_ptr = (float2*)bgm;
+	// float2* g_agm_ptr = (float2*)agm;
+	// float2* g_bgm_ptr = (float2*)bgm;
 		for(int ki = 0;ki < kSizeK; ki += K_DIM_SIZE)
 		{
             __private float4 apd0[2];
@@ -515,7 +529,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
         barrier(CLK_LOCAL_MEM_FENCE);
         int g_index = (block_index_xl * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yl * C_BLOCK_SIZE + c_offset;
         
-        float2* g_cgm_ptr = (float2*)cgm;
+	// float2* g_cgm_ptr = (float2*)cgm;
         int4 tmp_index = (int4)(g_index, g_index + 16, g_index + 32, g_index + 48);
 		const float4 reg_factor = (float4)(alpha_re, alpha_im, beta_re, beta_im);
 		const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
@@ -682,30 +696,35 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_lower(
 //----------------------------------upper-----------------------------------
 //同上一个kernel一样
 __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
-    const int kSizeM, const int kSizeN, const int kSizeK,
-	__global const float4 *agm, __global const float4 *bgm, __global const float4 *cgm,
+	const int kSizeM, const int kSizeN, const int kSizeK,
+	__global const float2 *g_agm_ptr, __global const float2 *g_bgm_ptr, __global float2 *g_cgm_ptr,
 	const int a_ld, const int b_ld, const int c_ld,
 	const float alpha_re, const float alpha_im,
 	const float beta_re, const float beta_im,
 	const int skip,
 	const int cmem_phase, const int alpha_phase, const int beta_phase, const int compute_phase,
 	const int a_offset, const int b_offset, const int c_offset,
-	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base){
+	const int im_sign_a, const int im_sign_b, __global const int *idex_y, __global const int *idex_x, const int bid_base)
+{
 	const float4 ConjAdjust = (float4)(1, im_sign_a, 1, im_sign_b);
-#define ConjAdjustA ConjAdjust.xyxy 
+#define ConjAdjustA ConjAdjust.xyxy
 #define ConjAdjustB ConjAdjust.zwzw
-    const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
+	const int4 group_th_index = (int4)(get_group_id(0), get_group_id(1), get_local_id(0), get_local_id(1));
 
 	const int total_block_id = bid_base + (int)get_group_id(0);
 #define block_index_xu idex_x[total_block_id]
 #define block_index_yu idex_y[total_block_id]
-// #define block_index_xu group_th_index.y
-// #define block_index_yu group_th_index.x
-		const int lid = get_local_linear_id();
-		const int thread_x = lid / WARP_X;
-        const int thread_y = lid % WARP_Y;
-		
-        const float4 SignAdjust = (float4)(-1, 1, -1, 1);
+	// #define block_index_xu group_th_index.y
+	// #define block_index_yu group_th_index.x
+	__private const int mlid = get_local_id(0);
+	__private const int nlid = get_local_id(1);
+	const int local_size_x = get_local_size(0);
+	const int local_size_y = get_local_size(1);
+	const int lid = nlid * local_size_x + mlid;
+	const int thread_x = lid / WARP_X;
+	const int thread_y = lid % WARP_Y;
+
+	const float4 SignAdjust = (float4)(-1, 1, -1, 1);
 
         __private realM cpd[M_DIM];
         for(int i = 0;i < M_DIM; ++i){
@@ -715,8 +734,8 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
         __local float4 alm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		__local float4 blm[C_BLOCK_SIZE * N_DIM_SIZE / 2];
 		barrier(CLK_LOCAL_MEM_FENCE);
-        float2* g_agm_ptr = (float2*)agm;
-        float2* g_bgm_ptr = (float2*)bgm;
+	// float2* g_agm_ptr = (float2*)agm;
+	// float2* g_bgm_ptr = (float2*)bgm;
 		for(int ki = 0;ki < kSizeK; ki += K_DIM_SIZE)
 		{
             __private float4 apd0[2];
@@ -792,7 +811,7 @@ __kernel void KernelCGEMM_TN_NOTPackedAlignedNOTOpt_upper(
         barrier(CLK_LOCAL_MEM_FENCE);
         int g_index = (block_index_xu * C_BLOCK_SIZE + thread_x) * c_ld  + thread_y + block_index_yu * C_BLOCK_SIZE + c_offset;
         
-        float2* g_cgm_ptr = (float2*)cgm;
+	// float2* g_cgm_ptr = (float2*)cgm;
         int4 tmp_index = (int4)(g_index, g_index + 16, g_index + 32, g_index + 48);
 		const float4 reg_factor = (float4)(alpha_re, alpha_im, beta_re, beta_im);
 		const float4 reg_nfactor = (float4)(-alpha_im, alpha_re, -beta_im, beta_re);
