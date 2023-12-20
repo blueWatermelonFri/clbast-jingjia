@@ -536,7 +536,7 @@ void SetOpenCLKernelStandard(const Device &device, std::vector<std::string> &opt
     // Otherwise we fall-back to the default CLBlast OpenCL 1.1
   else {
     //options.push_back("-cl-std=CL1.1");
-    options.push_back("-cl-std=CL3.0");
+    options.push_back("-cl-std=CL1.1");
   }
 }
 

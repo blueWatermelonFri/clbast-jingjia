@@ -86,9 +86,9 @@ std::shared_ptr<Program> CompileFromSource(
   #endif
 
   // Loads the common header (typedefs and defines and such)
-  header_string +=
-    #include "kernels/common.opencl"
-  ;
+  // header_string +=
+  //   #include "kernels/common.opencl"
+  // ;
 
   // Prints details of the routine to compile in case of debugging in verbose mode
   #ifdef VERBOSE
